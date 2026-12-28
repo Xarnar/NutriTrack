@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccountSyncModal } from "@/components/AccountSyncModal";
 import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
@@ -366,6 +367,11 @@ export default function ProgressScreen() {
   const {
     isHydrated,
     storageError,
+    authStatus,
+    userEmail,
+    syncStatus,
+    syncError,
+    lastSyncedAt,
     goalConfig,
     weightLogs,
     bowelLogs,
@@ -374,7 +380,10 @@ export default function ProgressScreen() {
     updateGoalConfig,
     deleteWeightLog,
     deleteBowelLog,
+    syncNow,
   } = useNutriTrack();
+
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const trend7d = useMemo(
     () => computeWeightTrend(weightLogs, 7, todayDateISO),
@@ -404,6 +413,115 @@ export default function ProgressScreen() {
           </Text>
         </Card>
       ) : null}
+
+      {/* Cuenta y sincronización */}
+      <Card tone="default" style={styles.cardBlock}>
+        <View style={styles.rowBetween}>
+          <Badge
+            label={
+              authStatus === "unconfigured"
+                ? "Modo local"
+                : authStatus === "signed_in"
+                  ? syncStatus === "syncing"
+                    ? "Sincronizando…"
+                    : syncStatus === "error"
+                      ? "Error de sincronización"
+                      : "Sesión activa"
+                  : "Sin sesión"
+            }
+            variant={
+              authStatus === "signed_in"
+                ? syncStatus === "error"
+                  ? "accent"
+                  : syncStatus === "syncing"
+                    ? "water"
+                    : "primary"
+                : "neutral"
+            }
+          />
+          <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+            {pendingOutboxCount === 1
+              ? "1 operación pendiente"
+              : `${pendingOutboxCount} operaciones pendientes`}
+          </Text>
+        </View>
+
+        <View style={styles.field}>
+          <Text style={[typeScale.title, { color: colors.text }]}>
+            Cuenta y sincronización
+          </Text>
+          <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+            {authStatus === "unconfigured"
+              ? "Supabase no está configurado en este entorno. Tus datos se guardan localmente sin errores."
+              : authStatus === "signed_in"
+                ? `${userEmail ?? "Cuenta conectada"} · Última sincronización: ${
+                    lastSyncedAt
+                      ? formatDateTimeShort(lastSyncedAt)
+                      : "Aún sin sincronizar"
+                  }`
+                : "Inicia sesión para respaldar y sincronizar tus datos entre dispositivos."}
+          </Text>
+        </View>
+
+        {syncError ? (
+          <Text
+            accessibilityRole="alert"
+            style={[typeScale.caption, { color: colors.danger }]}
+          >
+            {syncError}
+          </Text>
+        ) : null}
+
+        <View style={styles.actionsRow}>
+          {authStatus === "signed_in" ? (
+            <Pressable
+              onPress={() => void syncNow()}
+              disabled={syncStatus === "syncing"}
+              accessibilityRole="button"
+              accessibilityLabel="Sincronizar ahora con la nube"
+              style={[
+                styles.primaryButton,
+                {
+                  backgroundColor: colors.primary,
+                  opacity: syncStatus === "syncing" ? 0.6 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  typeScale.label,
+                  { color: colors.primaryText, fontWeight: "600" },
+                ]}
+              >
+                {syncStatus === "syncing"
+                  ? "Sincronizando…"
+                  : "Sincronizar ahora"}
+              </Text>
+            </Pressable>
+          ) : null}
+
+          <Pressable
+            onPress={() => setAccountModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir configuración de cuenta y sincronización"
+            style={[
+              styles.secondaryButton,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[typeScale.label, { color: colors.text }]}>
+              {authStatus === "signed_in"
+                ? "Gestionar cuenta"
+                : authStatus === "unconfigured"
+                  ? "Ver estado local"
+                  : "Iniciar sesión / Cuenta"}
+            </Text>
+          </Pressable>
+        </View>
+      </Card>
 
       {/* Editor de metas: se reinicializa al completar la hidratación */}
       <GoalEditorCard
@@ -559,6 +677,10 @@ export default function ProgressScreen() {
           </Card>
         )}
       </View>
+      <AccountSyncModal
+        visible={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
+      />
     </ScreenContainer>
   );
 }

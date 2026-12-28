@@ -16,6 +16,8 @@ import {
   patchMealPlanEntrySchema,
   patchPantryItemSchema,
   patchRecipeSchema,
+  registerClientIdGenerator,
+  resetClientIdGenerator,
   uuidV4Schema,
 } from "./schemas.ts";
 
@@ -54,6 +56,21 @@ describe("createClientId", () => {
         configurable: true,
       });
     }
+  });
+
+  it("usa el generador registrado mediante registerClientIdGenerator y vuelve al comportamiento por defecto al limpiar", () => {
+    const fixedUuid = "11111111-2222-4333-8444-555555555555";
+    registerClientIdGenerator(() => fixedUuid);
+
+    try {
+      assert.equal(createClientId(), fixedUuid);
+    } finally {
+      resetClientIdGenerator();
+    }
+
+    const fallbackId = createClientId();
+    assert.notEqual(fallbackId, fixedUuid);
+    assert.equal(uuidV4Schema.safeParse(fallbackId).success, true);
   });
 });
 

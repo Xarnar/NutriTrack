@@ -9,13 +9,28 @@ import React, {
 } from "react";
 import { z } from "zod";
 import {
+  flushOutbox,
   outboxQueueSchema,
   type OutboxOperation,
 } from "@/data/outbox";
 import { getJson, setJson } from "@/data/storage";
 import {
+  getSupabaseClient,
+  type NutriTrackSupabaseClient,
+} from "@/data/supabaseClient";
+import {
+  authCredentialsSchema,
+  createSupabaseOutboxSender,
+  mergeRemoteSnapshotWithLocal,
+  pullUserSnapshot,
+  reconcileOutboxAfterFlush,
+  sanitizeSupabaseError,
+  type SupabaseSyncClient,
+} from "@/data/sync";
+import {
   bowelLogSchema,
   goalConfigSchema,
+  isoDateTimeSchema,
   mealLogSchema,
   mealPlanEntrySchema,
   pantryItemSchema,
@@ -84,6 +99,21 @@ const recipesSchema = z.array(recipeSchema);
 const mealPlanEntriesSchema = z.array(mealPlanEntrySchema);
 const checkedShoppingKeysSchema = z.array(z.string().min(1));
 
+const LAST_SYNCED_AT_STORAGE_KEY = "nutritrack:v1:last_synced_at";
+const AUTO_SYNC_DEBOUNCE_MS = 1500;
+
+export type AuthStatus = "unconfigured" | "signed_out" | "signed_in";
+export type SyncStatus = "local" | "syncing" | "synced" | "error";
+
+export interface SignUpResultData {
+  requiresEmailConfirmation: boolean;
+}
+
+export interface SyncNowResultData {
+  syncedCount: number;
+  pendingCount: number;
+}
+
 type PersistableKey =
   | "goalConfig"
   | "mealLogs"
@@ -96,9 +126,30 @@ type PersistableKey =
   | "checkedShoppingKeys"
   | "outboxQueue";
 
+const ALL_SYNCABLE_KEYS: readonly PersistableKey[] = [
+  "goalConfig",
+  "mealLogs",
+  "waterLogs",
+  "bowelLogs",
+  "weightLogs",
+  "pantryItems",
+  "recipes",
+  "mealPlanEntries",
+  "outboxQueue",
+];
+
+function asSyncClient(client: NutriTrackSupabaseClient): SupabaseSyncClient {
+  return client as unknown as SupabaseSyncClient;
+}
+
 export interface NutriTrackContextValue {
   isHydrated: boolean;
   storageError: string | null;
+  authStatus: AuthStatus;
+  userEmail: string | null;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  lastSyncedAt: string | null;
   goalConfig: GoalConfig;
   mealLogs: MealLog[];
   waterLogs: WaterLog[];
@@ -111,6 +162,13 @@ export interface NutriTrackContextValue {
   outboxQueue: OutboxOperation[];
   pendingOutboxCount: number;
   todayDateISO: string;
+  signIn: (email: string, password: string) => Promise<ActionResult<void>>;
+  signUp: (
+    email: string,
+    password: string
+  ) => Promise<ActionResult<SignUpResultData>>;
+  signOut: () => Promise<ActionResult<void>>;
+  syncNow: () => Promise<ActionResult<SyncNowResultData>>;
   addWaterLog: (amountMl: number) => ActionResult<WaterLog>;
   addMealLog: (input: AddMealLogInput) => ActionResult<MealLog>;
   duplicateMealLog: (mealId: string) => ActionResult<MealLog>;
@@ -147,10 +205,29 @@ export interface NutriTrackContextValue {
 const NutriTrackContext = createContext<NutriTrackContextValue | null>(null);
 
 export function NutriTrackProvider({ children }: { children: React.ReactNode }) {
+  const supabase = useMemo(() => getSupabaseClient(), []);
   const [state, setState] = useState<NutriTrackDataState>(() => createEmptyState());
   const stateRef = useRef<NutriTrackDataState>(state);
   const [isHydrated, setIsHydrated] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+
+  const [authStatus, setAuthStatus] = useState<AuthStatus>(() =>
+    supabase ? "signed_out" : "unconfigured"
+  );
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("local");
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [mutationVersion, setMutationVersion] = useState(0);
+
+  const isSyncingRef = useRef(false);
+  const pulledForUserRef = useRef<string | null>(null);
+  const userIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
 
   const persistSlice = useCallback(
     async (nextState: NutriTrackDataState, keys: readonly PersistableKey[]) => {
@@ -218,6 +295,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
     []
   );
 
+  // Hidratación inicial desde almacenamiento local
   useEffect(() => {
     let active = true;
 
@@ -233,6 +311,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
         mealPlanRes,
         checkedShoppingRes,
         outboxRes,
+        lastSyncedRes,
       ] = await Promise.all([
         getJson(STORAGE_KEYS.goalConfig, { schema: goalConfigSchema }),
         getJson(STORAGE_KEYS.mealLogs, { schema: mealLogsSchema }),
@@ -246,6 +325,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
           schema: checkedShoppingKeysSchema,
         }),
         getJson(STORAGE_KEYS.outboxQueue, { schema: outboxQueueSchema }),
+        getJson(LAST_SYNCED_AT_STORAGE_KEY, { schema: isoDateTimeSchema }),
       ]);
 
       if (!active) {
@@ -287,6 +367,9 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
 
       stateRef.current = hydratedState;
       setState(hydratedState);
+      if (lastSyncedRes.ok && lastSyncedRes.data) {
+        setLastSyncedAt(lastSyncedRes.data);
+      }
       setStorageError(firstError && !firstError.ok ? firstError.error : null);
       setIsHydrated(true);
 
@@ -305,6 +388,288 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
     };
   }, []);
 
+  // Escucha de sesión Supabase (solo si las variables públicas están configuradas)
+  useEffect(() => {
+    if (!supabase) {
+      return;
+    }
+
+    let active = true;
+
+    const applySession = (
+      sessionUser: { id: string; email?: string | null } | null
+    ) => {
+      if (!active) {
+        return;
+      }
+      if (sessionUser) {
+        setAuthStatus("signed_in");
+        setUserId(sessionUser.id);
+        setUserEmail(sessionUser.email ?? null);
+      } else {
+        pulledForUserRef.current = null;
+        setAuthStatus("signed_out");
+        setUserId(null);
+        setUserEmail(null);
+        setSyncStatus("local");
+        setSyncError(null);
+      }
+    };
+
+    void supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        applySession(data.session?.user ?? null);
+      })
+      .catch(() => {
+        if (active) {
+          setAuthStatus("signed_out");
+        }
+      });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        applySession(session?.user ?? null);
+      }
+    );
+
+    return () => {
+      active = false;
+      authListener.subscription.unsubscribe();
+    };
+  }, [supabase]);
+
+  const syncNow = useCallback(async (): Promise<
+    ActionResult<SyncNowResultData>
+  > => {
+    const activeUserId = userIdRef.current;
+    if (!supabase) {
+      return {
+        ok: false,
+        error: "La sincronización en la nube no está configurada en este entorno.",
+      };
+    }
+    if (!activeUserId) {
+      return {
+        ok: false,
+        error: "Inicia sesión para sincronizar con la nube.",
+      };
+    }
+    if (isSyncingRef.current) {
+      return {
+        ok: false,
+        error: "Ya hay una sincronización en curso.",
+      };
+    }
+
+    isSyncingRef.current = true;
+    setSyncStatus("syncing");
+    setSyncError(null);
+
+    try {
+      const syncClient = asSyncClient(supabase);
+      const sender = createSupabaseOutboxSender(syncClient, activeUserId);
+      const snapshotQueue = stateRef.current.outboxQueue;
+
+      const flushResult = await flushOutbox(snapshotQueue, sender, {
+        stopOnError: true,
+      });
+
+      const reconciledQueue = reconcileOutboxAfterFlush(
+        stateRef.current.outboxQueue,
+        snapshotQueue,
+        flushResult
+      );
+
+      if (reconciledQueue !== stateRef.current.outboxQueue) {
+        const afterFlushState: NutriTrackDataState = {
+          ...stateRef.current,
+          outboxQueue: reconciledQueue,
+        };
+        stateRef.current = afterFlushState;
+        setState(afterFlushState);
+        void persistSlice(afterFlushState, ["outboxQueue"]);
+      }
+
+      if (flushResult.failed.length > 0) {
+        const firstFailure =
+          flushResult.failed[0]?.error ??
+          "No se pudo sincronizar con la nube. Tus datos locales siguen seguros.";
+        setSyncStatus("error");
+        setSyncError(firstFailure);
+        return { ok: false, error: firstFailure };
+      }
+
+      const remoteSnapshot = await pullUserSnapshot(syncClient, activeUserId);
+      const mergedState = mergeRemoteSnapshotWithLocal(
+        stateRef.current,
+        remoteSnapshot
+      );
+
+      stateRef.current = mergedState;
+      setState(mergedState);
+      await persistSlice(mergedState, ALL_SYNCABLE_KEYS);
+
+      const syncedIso = new Date().toISOString();
+      setLastSyncedAt(syncedIso);
+      void setJson(LAST_SYNCED_AT_STORAGE_KEY, syncedIso, {
+        schema: isoDateTimeSchema,
+      });
+
+      setSyncStatus("synced");
+      setSyncError(null);
+
+      return {
+        ok: true,
+        data: {
+          syncedCount: flushResult.syncedIds.length,
+          pendingCount: stateRef.current.outboxQueue.length,
+        },
+      };
+    } catch (error: unknown) {
+      const safeMessage = sanitizeSupabaseError(error, "sync");
+      setSyncStatus("error");
+      setSyncError(safeMessage);
+      return { ok: false, error: safeMessage };
+    } finally {
+      isSyncingRef.current = false;
+    }
+  }, [supabase, persistSlice]);
+
+  // Pull + flush inicial al autenticarse en un dispositivo una vez hidratado el estado local
+  useEffect(() => {
+    if (!isHydrated || !supabase || authStatus !== "signed_in" || !userId) {
+      return;
+    }
+    if (pulledForUserRef.current === userId) {
+      return;
+    }
+
+    pulledForUserRef.current = userId;
+    void syncNow();
+  }, [isHydrated, supabase, authStatus, userId, syncNow]);
+
+  // Sincronización automática con debounce ligero tras cambios locales cuando hay sesión activa
+  useEffect(() => {
+    if (
+      mutationVersion === 0 ||
+      !isHydrated ||
+      !supabase ||
+      authStatus !== "signed_in" ||
+      !userId
+    ) {
+      return;
+    }
+    if (stateRef.current.outboxQueue.length === 0) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      if (!isSyncingRef.current && stateRef.current.outboxQueue.length > 0) {
+        void syncNow();
+      }
+    }, AUTO_SYNC_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [mutationVersion, isHydrated, supabase, authStatus, userId, syncNow]);
+
+  const signIn = useCallback(
+    async (email: string, password: string): Promise<ActionResult<void>> => {
+      if (!supabase) {
+        return {
+          ok: false,
+          error: "La sincronización en la nube no está configurada en este entorno.",
+        };
+      }
+
+      const parsed = authCredentialsSchema.safeParse({ email, password });
+      if (!parsed.success) {
+        return {
+          ok: false,
+          error:
+            parsed.error.issues[0]?.message ??
+            "Revisa tu correo electrónico y contraseña.",
+        };
+      }
+
+      try {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (error) {
+          return { ok: false, error: sanitizeSupabaseError(error, "auth") };
+        }
+        return { ok: true, data: undefined };
+      } catch (error: unknown) {
+        return { ok: false, error: sanitizeSupabaseError(error, "auth") };
+      }
+    },
+    [supabase]
+  );
+
+  const signUp = useCallback(
+    async (
+      email: string,
+      password: string
+    ): Promise<ActionResult<SignUpResultData>> => {
+      if (!supabase) {
+        return {
+          ok: false,
+          error: "La sincronización en la nube no está configurada en este entorno.",
+        };
+      }
+
+      const parsed = authCredentialsSchema.safeParse({ email, password });
+      if (!parsed.success) {
+        return {
+          ok: false,
+          error:
+            parsed.error.issues[0]?.message ??
+            "Revisa tu correo electrónico y contraseña.",
+        };
+      }
+
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: parsed.data.email,
+          password: parsed.data.password,
+        });
+        if (error) {
+          return { ok: false, error: sanitizeSupabaseError(error, "auth") };
+        }
+        return {
+          ok: true,
+          data: { requiresEmailConfirmation: !data.session },
+        };
+      } catch (error: unknown) {
+        return { ok: false, error: sanitizeSupabaseError(error, "auth") };
+      }
+    },
+    [supabase]
+  );
+
+  const signOut = useCallback(async (): Promise<ActionResult<void>> => {
+    if (!supabase) {
+      return { ok: true, data: undefined };
+    }
+
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        return { ok: false, error: sanitizeSupabaseError(error, "auth") };
+      }
+      pulledForUserRef.current = null;
+      setSyncStatus("local");
+      setSyncError(null);
+      return { ok: true, data: undefined };
+    } catch (error: unknown) {
+      return { ok: false, error: sanitizeSupabaseError(error, "auth") };
+    }
+  }, [supabase]);
+
   const commitTransition = useCallback(
     <T,>(
       transition: StateTransition<T>,
@@ -317,6 +682,11 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
       stateRef.current = transition.nextState;
       setState(transition.nextState);
       void persistSlice(transition.nextState, keysToPersist);
+
+      if (keysToPersist.includes("outboxQueue")) {
+        setMutationVersion((prev) => prev + 1);
+      }
+
       return transition.result;
     },
     [persistSlice]
@@ -519,6 +889,11 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
     () => ({
       isHydrated,
       storageError,
+      authStatus,
+      userEmail,
+      syncStatus,
+      syncError,
+      lastSyncedAt,
       goalConfig: state.goalConfig,
       mealLogs: state.mealLogs,
       waterLogs: state.waterLogs,
@@ -531,6 +906,10 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
       outboxQueue: state.outboxQueue,
       pendingOutboxCount: state.outboxQueue.length,
       todayDateISO,
+      signIn,
+      signUp,
+      signOut,
+      syncNow,
       addWaterLog,
       addMealLog,
       duplicateMealLog,
@@ -558,8 +937,17 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
     [
       isHydrated,
       storageError,
+      authStatus,
+      userEmail,
+      syncStatus,
+      syncError,
+      lastSyncedAt,
       state,
       todayDateISO,
+      signIn,
+      signUp,
+      signOut,
+      syncNow,
       addWaterLog,
       addMealLog,
       duplicateMealLog,

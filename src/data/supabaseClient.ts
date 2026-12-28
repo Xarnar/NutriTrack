@@ -350,7 +350,12 @@ export type NutriTrackSupabaseClient = SupabaseClient<Database, "nutritrack">;
 export const NUTRITRACK_SCHEMA = "nutritrack" as const;
 
 function hasClientRuntime(): boolean {
-  return typeof window !== "undefined" || typeof navigator !== "undefined";
+  if (typeof window !== "undefined") {
+    return true;
+  }
+  // En Node.js 21+ `navigator` existe globalmente sin `window`;
+  // solo en React Native nativo `navigator.product === "ReactNative"`.
+  return typeof navigator !== "undefined" && navigator.product === "ReactNative";
 }
 
 /**

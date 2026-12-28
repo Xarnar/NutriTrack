@@ -7,9 +7,9 @@ Diseñada para **mínima fricción en móvil** (registro en 1–2 toques) y **pl
 
 ## Estado actual
 
-- **Fase:** Sprint 5 completado — **MVP funcional offline-first completo** en local (`Hoy`, `Progreso y metas`, `Despensa`, `Recetas` con *«¿Qué puedo cocinar hoy?»* + rotación, y `Compras` + plan de comidas), con `48/48` pruebas unitarias aprobadas.
+- **Fase:** Sprint 6A completado y probado en real (Android Expo Go + Web) — Auth de Supabase y sincronización bidireccional contra el esquema `nutritrack`, modo offline-first garantizado y `expo-crypto` activo en móvil.
 - **Repositorio:** conectado a `https://github.com/Xarnar/NutriTrack.git` (`main`).
-- **Siguiente paso:** Ejecutar **Sprint 6** (auditoría de accesibilidad/seguridad, aprobación de `DESIGN.md`, deploy Expo Web en Vercel y APK Android vía EAS Build).
+- **Siguiente paso:** Pulido UX (**Sprint 6P**: pantalla «Hoy» en cuadrícula 2×2, deposición 1-toque, focus-sync/pull-to-refresh, catálogo rápido local y logo oficial) y **Sprint 6B** (deploy Vercel + APK EAS).
 
 ## Stack principal
 

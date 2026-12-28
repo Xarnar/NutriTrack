@@ -13,11 +13,32 @@ const UUID_V4_REGEX =
 
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+let customClientIdGenerator: (() => string) | null = null;
+
 /**
- * Genera un UUID v4 estable en cliente usando Web Crypto (`randomUUID`),
- * con fallback seguro sobre `getRandomValues` siguiendo RFC 4122.
+ * Registra un generador personalizado de UUID v4 (por ejemplo `expo-crypto` en Android/iOS)
+ * manteniendo el módulo de dominio libre de dependencias nativas.
+ */
+export function registerClientIdGenerator(fn: () => string): void {
+  customClientIdGenerator = fn;
+}
+
+/**
+ * Limpia el generador personalizado de UUID v4 para restaurar Web Crypto (útil en pruebas).
+ */
+export function resetClientIdGenerator(): void {
+  customClientIdGenerator = null;
+}
+
+/**
+ * Genera un UUID v4 estable en cliente usando el generador registrado si existe,
+ * o Web Crypto (`randomUUID`) con fallback seguro sobre `getRandomValues` siguiendo RFC 4122.
  */
 export function createClientId(): string {
+  if (customClientIdGenerator) {
+    return customClientIdGenerator();
+  }
+
   const cryptoApi = globalThis.crypto;
 
   if (cryptoApi && typeof cryptoApi.randomUUID === "function") {

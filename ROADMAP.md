@@ -47,9 +47,9 @@
 ### Sprint 3 — Esquema Supabase `nutritrack` + Auth + Outbox offline-first *(completado)*
 - [x] Migración `0001_nutritrack_schema.sql` exclusiva del esquema `nutritrack` aplicada en Supabase (`pkxqfdkrenveiykskzyi`, RLS en las 8 tablas con `(select auth.uid())`, índices en FKs, validación anti-IDOR).
 - [x] Cliente Supabase tipado apuntando a `.schema('nutritrack')` sin secretos de servidor.
-- [x] Almacenamiento local + cola *outbox* idempotente con UUIDs `v4` (`38/38` pruebas unitarias aprobadas).
+- [x] Almacenamiento local + cola *outbox* idempotente con UUIDs `v4` (`expo-crypto` en Android nativo).
 - [x] Esquema `nutritrack` expuesto en **Project Settings → Data API → Exposed schemas**.
-- [ ] Conectar Auth/sesión en el cliente y `flushOutbox` cuando se active la sincronización remota.
+- [x] Auth/sesión en el cliente y sincronización real (`flushOutbox` + `pullUserSnapshot`) probados en Web y Android.
 
 ### Sprint 4 — Pantallas core de registro rápido («Hoy» + Progreso) *(completado)*
 - [x] Flujo de 1–2 toques: `+250 ml` / `+500 ml` agua, repetir comida frecuente, registrar deposición (escala visual simple + nota opcional), registrar peso.

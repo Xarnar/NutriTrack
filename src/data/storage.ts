@@ -33,7 +33,12 @@ const defaultAdapter: StorageAdapter = {
 };
 
 function isSsrWithoutStorage(): boolean {
-  return typeof window === "undefined" && typeof navigator === "undefined";
+  if (typeof window !== "undefined") {
+    return false;
+  }
+  // En Node.js 21+ `navigator` existe globalmente sin `window`;
+  // solo en React Native nativo `navigator.product === "ReactNative"`.
+  return typeof navigator === "undefined" || navigator.product !== "ReactNative";
 }
 
 function normalizeStorageKey(key: string): string | null {

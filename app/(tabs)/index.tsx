@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AccountSyncModal } from "@/components/AccountSyncModal";
 import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
@@ -31,6 +32,8 @@ export default function TodayScreen() {
   const {
     isHydrated,
     storageError,
+    authStatus,
+    syncStatus,
     goalConfig,
     mealLogs,
     waterLogs,
@@ -52,6 +55,7 @@ export default function TodayScreen() {
   const [mealModalOpen, setMealModalOpen] = useState(false);
   const [bowelModalOpen, setBowelModalOpen] = useState(false);
   const [weightModalOpen, setWeightModalOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const summary = useMemo(
@@ -115,6 +119,33 @@ export default function TodayScreen() {
       subtitle="Bitácora rápida de comidas, agua, deposición y peso."
       rightAction={
         <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => setAccountModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir cuenta y estado de sincronización"
+            style={[
+              styles.iconButton,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Feather
+              name={
+                authStatus === "signed_in"
+                  ? syncStatus === "error"
+                    ? "cloud-off"
+                    : "cloud"
+                  : "user"
+              }
+              size={18}
+              color={
+                authStatus === "signed_in"
+                  ? syncStatus === "error"
+                    ? colors.danger
+                    : colors.primary
+                  : colors.text
+              }
+            />
+          </Pressable>
           <Pressable
             onPress={toggleScheme}
             accessibilityRole="button"
@@ -593,6 +624,11 @@ export default function TodayScreen() {
           }
           return result;
         }}
+      />
+
+      <AccountSyncModal
+        visible={accountModalOpen}
+        onClose={() => setAccountModalOpen(false)}
       />
     </ScreenContainer>
   );

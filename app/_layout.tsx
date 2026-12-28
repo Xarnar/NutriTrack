@@ -6,14 +6,18 @@ import {
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import * as Crypto from "expo-crypto";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { registerClientIdGenerator } from "@/domain/schemas";
 import { NutriTrackProvider } from "@/state/NutriTrackProvider";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import { spacing } from "@/theme/tokens";
+
+registerClientIdGenerator(() => Crypto.randomUUID());
 
 function RootNavigator() {
   const { colors, isDark } = useTheme();
