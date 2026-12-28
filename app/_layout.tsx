@@ -11,6 +11,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { NutriTrackProvider } from "@/state/NutriTrackProvider";
 import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import { spacing } from "@/theme/tokens";
 
@@ -64,7 +65,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <RootNavigator />
+        <NutriTrackProvider>
+          <RootNavigator />
+        </NutriTrackProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

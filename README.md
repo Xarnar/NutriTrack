@@ -7,9 +7,9 @@ Diseñada para **mínima fricción en móvil** (registro en 1–2 toques) y **pl
 
 ## Estado actual
 
-- **Fase:** Sprint 3 completado — esquema Postgres `nutritrack` aplicado en Supabase (`S.A.R.A`), cliente tipado, caché local y motor *outbox* idempotente con `38/38` pruebas unitarias.
+- **Fase:** Sprint 5 completado — **MVP funcional offline-first completo** en local (`Hoy`, `Progreso y metas`, `Despensa`, `Recetas` con *«¿Qué puedo cocinar hoy?»* + rotación, y `Compras` + plan de comidas), con `48/48` pruebas unitarias aprobadas.
 - **Repositorio:** conectado a `https://github.com/Xarnar/NutriTrack.git` (`main`).
-- **Siguiente paso:** Ejecutar **Sprint 4** (pantallas core «Hoy» y «Progreso y metas» conectadas al store local offline-first y cola *outbox*).
+- **Siguiente paso:** Ejecutar **Sprint 6** (auditoría de accesibilidad/seguridad, aprobación de `DESIGN.md`, deploy Expo Web en Vercel y APK Android vía EAS Build).
 
 ## Stack principal
 

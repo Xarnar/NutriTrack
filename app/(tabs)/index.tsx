@@ -1,21 +1,118 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import { Link } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Badge } from "@/components/Badge";
 import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
+import {
+  BowelQuickModal,
+  MealQuickModal,
+  WeightQuickModal,
+} from "@/components/QuickLogModals";
 import { ScreenContainer } from "@/components/ScreenContainer";
+import {
+  computeDailySummary,
+  GOAL_MODE_LABELS,
+} from "@/domain/goals";
+import { useNutriTrack } from "@/state/NutriTrackProvider";
+import { getFrequentMeals } from "@/state/storeCore";
 import { useTheme } from "@/theme/ThemeProvider";
 import { radii, spacing, TOUCH_TARGET_MIN, typeScale } from "@/theme/tokens";
+import {
+  formatOutboxStatus,
+  formatTimeShort,
+  getBowelScaleInfo,
+  MEAL_TYPE_LABELS,
+} from "@/utils/formatters";
 
 export default function TodayScreen() {
   const { colors, isDark, toggleScheme } = useTheme();
+  const {
+    isHydrated,
+    storageError,
+    goalConfig,
+    mealLogs,
+    waterLogs,
+    bowelLogs,
+    weightLogs,
+    pendingOutboxCount,
+    todayDateISO,
+    addWaterLog,
+    addMealLog,
+    duplicateMealLog,
+    addBowelLog,
+    addWeightLog,
+    deleteMealLog,
+    deleteWaterLog,
+    deleteBowelLog,
+    deleteWeightLog,
+  } = useNutriTrack();
+
+  const [mealModalOpen, setMealModalOpen] = useState(false);
+  const [bowelModalOpen, setBowelModalOpen] = useState(false);
+  const [weightModalOpen, setWeightModalOpen] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const summary = useMemo(
+    () => computeDailySummary(goalConfig, mealLogs, waterLogs, todayDateISO),
+    [goalConfig, mealLogs, waterLogs, todayDateISO]
+  );
+
+  const frequentMeals = useMemo(() => getFrequentMeals(mealLogs, 6), [mealLogs]);
+
+  const todayMeals = useMemo(
+    () => mealLogs.filter((item) => item.logged_at.slice(0, 10) === todayDateISO),
+    [mealLogs, todayDateISO]
+  );
+
+  const todayWater = useMemo(
+    () => waterLogs.filter((item) => item.logged_at.slice(0, 10) === todayDateISO),
+    [waterLogs, todayDateISO]
+  );
+
+  const todayBowel = useMemo(
+    () => bowelLogs.filter((item) => item.logged_at.slice(0, 10) === todayDateISO),
+    [bowelLogs, todayDateISO]
+  );
+
+  const todayWeight = useMemo(
+    () => weightLogs.filter((item) => item.logged_at.slice(0, 10) === todayDateISO),
+    [weightLogs, todayDateISO]
+  );
+
+  const hasAnyTodayLog =
+    todayMeals.length > 0 ||
+    todayWater.length > 0 ||
+    todayBowel.length > 0 ||
+    todayWeight.length > 0;
+
+  const latestWeightKg = weightLogs[0]?.weight_kg;
+
+  const handleQuickWater = (amountMl: number) => {
+    const result = addWaterLog(amountMl);
+    if (result.ok) {
+      setFeedback(`+${amountMl} ml de agua registrados.`);
+    } else {
+      setFeedback(result.error);
+    }
+  };
+
+  const handleRepeatMeal = (mealId: string, mealName: string) => {
+    const result = duplicateMealLog(mealId);
+    if (result.ok) {
+      setFeedback(`Comida repetida: ${mealName}.`);
+    } else {
+      setFeedback(result.error);
+    }
+  };
+
+  const outboxStatusText = formatOutboxStatus(pendingOutboxCount);
 
   return (
     <ScreenContainer
       title="Hoy"
-      subtitle="Seguimiento personal de comidas, agua, deposición y peso."
+      subtitle="Bitácora rápida de comidas, agua, deposición y peso."
       rightAction={
         <View style={styles.headerActions}>
           <Pressable
@@ -44,84 +141,191 @@ export default function TodayScreen() {
         </View>
       }
     >
-      {/* Bloque protagonista: progreso de energía y proteína (sin 4 KPIs idénticos) */}
+      {storageError ? (
+        <Card tone="default" style={{ borderColor: colors.danger }}>
+          <Text
+            accessibilityRole="alert"
+            style={[typeScale.caption, { color: colors.danger }]}
+          >
+            {storageError}
+          </Text>
+        </Card>
+      ) : null}
+
+      {/* Bloque protagonista: progreso real del día */}
       <Card tone="default" style={styles.heroCard}>
         <View style={styles.rowBetween}>
-          <Badge label="Meta: Subir peso y masa muscular" variant="primary" />
-          <Text style={[typeScale.caption, { color: colors.textMuted }]}>Modo local</Text>
+          <Badge
+            label={`Meta: ${GOAL_MODE_LABELS[goalConfig.mode]}`}
+            variant="primary"
+          />
+          <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+            {isHydrated ? outboxStatusText : "Cargando datos locales…"}
+          </Text>
         </View>
+
         <View style={styles.metricRow}>
           <View style={styles.metricBlock}>
-            <Text style={[typeScale.label, { color: colors.textMuted }]}>Energía de hoy</Text>
-            <Text style={[typeScale.metric, { color: colors.text }]}>0 kcal</Text>
+            <Text style={[typeScale.label, { color: colors.textMuted }]}>
+              Energía de hoy
+            </Text>
+            <Text style={[typeScale.metric, { color: colors.text }]}>
+              {summary.consumed_kcal} kcal
+            </Text>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              {summary.remaining_kcal > 0
+                ? `Faltan ${summary.remaining_kcal} de ${goalConfig.daily_kcal_target}`
+                : `Meta de ${goalConfig.daily_kcal_target} kcal alcanzada`}
+            </Text>
           </View>
+
           <View style={styles.metricDivider} />
+
           <View style={styles.metricBlock}>
-            <Text style={[typeScale.label, { color: colors.textMuted }]}>Proteína</Text>
-            <Text style={[typeScale.metric, { color: colors.text }]}>0 g</Text>
+            <Text style={[typeScale.label, { color: colors.textMuted }]}>
+              Proteína
+            </Text>
+            <Text style={[typeScale.metric, { color: colors.text }]}>
+              {summary.consumed_protein_g} g
+            </Text>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              {summary.remaining_protein_g > 0
+                ? `Faltan ${summary.remaining_protein_g} g`
+                : `Meta de ${goalConfig.daily_protein_g_target} g lista`}
+            </Text>
           </View>
+
           <View style={styles.metricDivider} />
+
           <View style={styles.metricBlock}>
-            <Text style={[typeScale.label, { color: colors.textMuted }]}>Agua</Text>
-            <Text style={[typeScale.metric, { color: colors.water }]}>0 ml</Text>
+            <Text style={[typeScale.label, { color: colors.textMuted }]}>
+              Agua
+            </Text>
+            <Text style={[typeScale.metric, { color: colors.water }]}>
+              {summary.consumed_water_ml} ml
+            </Text>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              {summary.remaining_water_ml > 0
+                ? `Faltan ${summary.remaining_water_ml} ml`
+                : `Meta de ${goalConfig.daily_water_ml_target} ml lista`}
+            </Text>
           </View>
         </View>
-        <View
-          style={[styles.progressTrack, { backgroundColor: colors.surfaceMuted }]}
-          accessibilityRole="progressbar"
-          accessibilityLabel="Progreso calórico diario: 0 por ciento"
-        >
-          <View style={[styles.progressFill, { backgroundColor: colors.primary, width: "0%" }]} />
+
+        <View style={styles.barsGroup}>
+          <View style={styles.barHeader}>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              Progreso calórico ({summary.kcal_percent}%)
+            </Text>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              Proteína {summary.protein_percent}% · Agua {summary.water_percent}%
+            </Text>
+          </View>
+          <View
+            style={[styles.progressTrack, { backgroundColor: colors.surfaceMuted }]}
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Progreso calórico diario: ${summary.kcal_percent} por ciento`}
+          >
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  backgroundColor: colors.primary,
+                  width: `${summary.kcal_bar_percent}%`,
+                },
+              ]}
+            />
+          </View>
         </View>
+
         <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-          Configura tus objetivos diarios exactos en Progreso y metas. Seguimiento personal, no consejo médico.
+          {summary.notice}
         </Text>
       </Card>
 
-      {/* Acciones rápidas preparadas para 1-2 toques (persistencia entra en Sprint 4) */}
+      {/* Fila de acciones rápidas (1-2 toques, >= 44px) */}
       <View style={styles.sectionBlock}>
-        <Text style={[typeScale.section, { color: colors.text }]}>Registros rápidos</Text>
+        <View style={styles.rowBetween}>
+          <Text style={[typeScale.section, { color: colors.text }]}>
+            Registros rápidos
+          </Text>
+          {feedback ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[typeScale.caption, { color: colors.primary }]}
+            >
+              {feedback}
+            </Text>
+          ) : null}
+        </View>
+
         <View style={styles.quickRow}>
-          <View
+          <Pressable
+            onPress={() => handleQuickWater(250)}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar más 250 mililitros de agua"
             style={[
               styles.quickChip,
               { backgroundColor: colors.waterSoft, borderColor: colors.water },
             ]}
-            accessibilityLabel="Botón rápido más 250 mililitros de agua (disponible en Sprint 4)"
           >
             <Feather name="droplet" size={16} color={colors.water} />
             <Text style={[typeScale.label, { color: colors.water }]}>+250 ml</Text>
-          </View>
-          <View
+          </Pressable>
+
+          <Pressable
+            onPress={() => handleQuickWater(500)}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar más 500 mililitros de agua"
+            style={[
+              styles.quickChip,
+              { backgroundColor: colors.waterSoft, borderColor: colors.water },
+            ]}
+          >
+            <Feather name="droplet" size={16} color={colors.water} />
+            <Text style={[typeScale.label, { color: colors.water }]}>+500 ml</Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setMealModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar o repetir comida"
             style={[
               styles.quickChip,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            accessibilityLabel="Repetir comida frecuente (disponible en Sprint 4)"
           >
             <Feather name="repeat" size={16} color={colors.text} />
-            <Text style={[typeScale.label, { color: colors.text }]}>Repetir comida</Text>
-          </View>
-          <View
+            <Text style={[typeScale.label, { color: colors.text }]}>
+              Repetir / añadir comida
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => setBowelModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar deposición en escala del 1 al 7"
             style={[
               styles.quickChip,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            accessibilityLabel="Registrar deposición (disponible en Sprint 4)"
           >
             <Feather name="activity" size={16} color={colors.text} />
             <Text style={[typeScale.label, { color: colors.text }]}>Deposición</Text>
-          </View>
-          <View
+          </Pressable>
+
+          <Pressable
+            onPress={() => setWeightModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Registrar peso en kilogramos"
             style={[
               styles.quickChip,
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
-            accessibilityLabel="Registrar peso (disponible en Sprint 4)"
           >
             <Feather name="bar-chart-2" size={16} color={colors.text} />
             <Text style={[typeScale.label, { color: colors.text }]}>Peso</Text>
-          </View>
+          </Pressable>
         </View>
       </View>
 
@@ -135,7 +339,7 @@ export default function TodayScreen() {
           ¿Qué puedo cocinar hoy?
         </Text>
         <Text style={[typeScale.body, { color: colors.textMuted }]}>
-          Aquí verás una sugerencia rotativa cruzando tu despensa actual con el tiempo que tengas disponible.
+          Explora tus recetas y cruza tu despensa con el tiempo disponible para variar sin repetir.
         </Text>
         <Link href="/recipes" asChild>
           <Pressable
@@ -154,11 +358,241 @@ export default function TodayScreen() {
         </Link>
       </Card>
 
-      <EmptyState
-        icon="clipboard"
-        title="Todavía no hay comidas registradas hoy"
-        description="En cuanto activemos el motor de dominio y la cola offline-first (Sprints 2–4), podrás registrar comidas, agua, deposiciones y peso en 1 o 2 toques."
-        hint="Base visual lista con tokens de DESIGN.md."
+      {/* Lista compacta de registros del día */}
+      <View style={styles.sectionBlock}>
+        <View style={styles.rowBetween}>
+          <Text style={[typeScale.section, { color: colors.text }]}>
+            Registros de hoy
+          </Text>
+          <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+            {todayMeals.length} comidas · {todayWater.length} agua
+          </Text>
+        </View>
+
+        {!hasAnyTodayLog ? (
+          <EmptyState
+            icon="clipboard"
+            title="Todavía no hay registros hoy"
+            description="Usa los botones rápidos de arriba para sumar agua en un toque, registrar una comida, tu peso o una deposición."
+            hint="Todo se guarda al instante en tu dispositivo y queda listo en cola local."
+          />
+        ) : (
+          <View style={styles.logsContainer}>
+            {todayMeals.length > 0 ? (
+              <Card tone="default" style={styles.listCard}>
+                <Text style={[typeScale.label, { color: colors.textMuted }]}>
+                  Comidas ({todayMeals.length})
+                </Text>
+                {todayMeals.map((meal) => (
+                  <View
+                    key={meal.id}
+                    style={[styles.logRow, { borderTopColor: colors.border }]}
+                  >
+                    <View style={styles.logMain}>
+                      <Text style={[typeScale.body, { color: colors.text, fontWeight: "600" }]}>
+                        {meal.name}
+                      </Text>
+                      <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                        {MEAL_TYPE_LABELS[meal.meal_type]} · {formatTimeShort(meal.logged_at)} ·{" "}
+                        {meal.kcal} kcal · {meal.protein_g} g prot
+                      </Text>
+                    </View>
+                    <View style={styles.logActions}>
+                      <Pressable
+                        onPress={() => handleRepeatMeal(meal.id, meal.name)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Repetir comida ${meal.name}`}
+                        style={[
+                          styles.smallIconBtn,
+                          {
+                            backgroundColor: colors.primarySoft,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Feather name="repeat" size={15} color={colors.primary} />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          deleteMealLog(meal.id);
+                          setFeedback(`Comida eliminada: ${meal.name}.`);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Eliminar comida ${meal.name}`}
+                        style={[
+                          styles.smallIconBtn,
+                          {
+                            backgroundColor: colors.surfaceMuted,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Feather name="trash-2" size={15} color={colors.danger} />
+                      </Pressable>
+                    </View>
+                  </View>
+                ))}
+              </Card>
+            ) : null}
+
+            {todayWater.length > 0 || todayBowel.length > 0 || todayWeight.length > 0 ? (
+              <Card tone="default" style={styles.listCard}>
+                <Text style={[typeScale.label, { color: colors.textMuted }]}>
+                  Hidratación, peso y deposición
+                </Text>
+
+                {todayWater.map((entry) => (
+                  <View
+                    key={entry.id}
+                    style={[styles.logRow, { borderTopColor: colors.border }]}
+                  >
+                    <View style={styles.logMain}>
+                      <Text style={[typeScale.body, { color: colors.water, fontWeight: "600" }]}>
+                        +{entry.amount_ml} ml de agua
+                      </Text>
+                      <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                        {formatTimeShort(entry.logged_at)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        deleteWaterLog(entry.id);
+                        setFeedback(`Registro de ${entry.amount_ml} ml eliminado.`);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Eliminar registro de agua de ${entry.amount_ml} mililitros`}
+                      style={[
+                        styles.smallIconBtn,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Feather name="trash-2" size={15} color={colors.danger} />
+                    </Pressable>
+                  </View>
+                ))}
+
+                {todayWeight.map((entry) => (
+                  <View
+                    key={entry.id}
+                    style={[styles.logRow, { borderTopColor: colors.border }]}
+                  >
+                    <View style={styles.logMain}>
+                      <Text style={[typeScale.body, { color: colors.text, fontWeight: "600" }]}>
+                        Peso: {entry.weight_kg} kg
+                      </Text>
+                      <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                        {formatTimeShort(entry.logged_at)}
+                        {entry.note ? ` · ${entry.note}` : ""}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        deleteWeightLog(entry.id);
+                        setFeedback("Registro de peso eliminado.");
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Eliminar registro de peso de ${entry.weight_kg} kilogramos`}
+                      style={[
+                        styles.smallIconBtn,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Feather name="trash-2" size={15} color={colors.danger} />
+                    </Pressable>
+                  </View>
+                ))}
+
+                {todayBowel.map((entry) => {
+                  const scaleInfo = getBowelScaleInfo(entry.scale);
+                  return (
+                    <View
+                      key={entry.id}
+                      style={[styles.logRow, { borderTopColor: colors.border }]}
+                    >
+                      <View style={styles.logMain}>
+                        <Text style={[typeScale.body, { color: colors.text, fontWeight: "600" }]}>
+                          Deposición · {scaleInfo.shortLabel}
+                        </Text>
+                        <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                          {formatTimeShort(entry.logged_at)} · {scaleInfo.description}
+                          {entry.note ? ` · ${entry.note}` : ""}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => {
+                          deleteBowelLog(entry.id);
+                          setFeedback("Registro de deposición eliminado.");
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Eliminar registro de deposición ${scaleInfo.shortLabel}`}
+                        style={[
+                          styles.smallIconBtn,
+                          {
+                            backgroundColor: colors.surfaceMuted,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Feather name="trash-2" size={15} color={colors.danger} />
+                      </Pressable>
+                    </View>
+                  );
+                })}
+              </Card>
+            ) : null}
+          </View>
+        )}
+      </View>
+
+      <MealQuickModal
+        visible={mealModalOpen}
+        frequentMeals={frequentMeals}
+        onClose={() => setMealModalOpen(false)}
+        onDuplicateMeal={(mealId) => {
+          const result = duplicateMealLog(mealId);
+          if (result.ok) {
+            setFeedback(`Comida repetida: ${result.data.name}.`);
+          }
+          return result;
+        }}
+        onAddMeal={(input) => {
+          const result = addMealLog(input);
+          if (result.ok) {
+            setFeedback(`Comida guardada: ${result.data.name}.`);
+          }
+          return result;
+        }}
+      />
+
+      <BowelQuickModal
+        visible={bowelModalOpen}
+        onClose={() => setBowelModalOpen(false)}
+        onSubmit={(scale, note) => {
+          const result = addBowelLog(scale, note);
+          if (result.ok) {
+            setFeedback(`Deposición tipo ${scale} registrada.`);
+          }
+          return result;
+        }}
+      />
+
+      <WeightQuickModal
+        visible={weightModalOpen}
+        lastWeightKg={latestWeightKg}
+        onClose={() => setWeightModalOpen(false)}
+        onSubmit={(weightKg, note) => {
+          const result = addWeightLog(weightKg, note);
+          if (result.ok) {
+            setFeedback(`Peso registrado: ${weightKg} kg.`);
+          }
+          return result;
+        }}
       />
     </ScreenContainer>
   );
@@ -189,19 +623,29 @@ const styles = StyleSheet.create({
   },
   metricRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
     flexWrap: "wrap",
     gap: spacing.md,
   },
   metricBlock: {
-    minWidth: 92,
+    minWidth: 108,
+    flex: 1,
     gap: 2,
   },
   metricDivider: {
     width: 1,
-    height: 36,
+    height: 44,
     backgroundColor: "rgba(128, 128, 128, 0.2)",
+  },
+  barsGroup: {
+    gap: spacing.xs,
+  },
+  barHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    flexWrap: "wrap",
   },
   progressTrack: {
     height: 8,
@@ -238,5 +682,35 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
+  },
+  logsContainer: {
+    gap: spacing.md,
+  },
+  listCard: {
+    gap: spacing.sm,
+  },
+  logRow: {
+    borderTopWidth: 1,
+    paddingTop: spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  logMain: {
+    flex: 1,
+    gap: 2,
+  },
+  logActions: {
+    flexDirection: "row",
+    gap: spacing.xs,
+  },
+  smallIconBtn: {
+    width: TOUCH_TARGET_MIN,
+    height: TOUCH_TARGET_MIN,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

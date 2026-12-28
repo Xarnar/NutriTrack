@@ -16,9 +16,9 @@
 ## Pendientes antes de programar / desplegar
 
 - [x] Crear repositorio vacío en GitHub y conectar `origin`.
-- [ ] Exponer el esquema `nutritrack` en PostgREST desde el panel de Supabase (`pkxqfdkrenveiykskzyi`).
-- [ ] Revisar y aprobar `DESIGN.md` tras inspeccionar visualmente las pantallas de Sprint 1 en móvil/web (quitar marca `BORRADOR`).
-- [ ] Definir si el login de Supabase en NutriTrack usará el mismo correo/usuario de S.A.R.A (recomendado: sí, RLS por `auth.uid()`).
+- [x] Exponer el esquema `nutritrack` en PostgREST desde el panel de Supabase (`pkxqfdkrenveiykskzyi`).
+- [ ] Revisar y aprobar `DESIGN.md` tras inspeccionar visualmente las pantallas en móvil/web (quitar marca `BORRADOR`).
+- [ ] Definir y conectar el login de Supabase en NutriTrack (Auth + `flushOutbox`) cuando se active la sincronización remota.
 
 ## Plan por sprints
 
@@ -48,18 +48,19 @@
 - [x] Migración `0001_nutritrack_schema.sql` exclusiva del esquema `nutritrack` aplicada en Supabase (`pkxqfdkrenveiykskzyi`, RLS en las 8 tablas con `(select auth.uid())`, índices en FKs, validación anti-IDOR).
 - [x] Cliente Supabase tipado apuntando a `.schema('nutritrack')` sin secretos de servidor.
 - [x] Almacenamiento local + cola *outbox* idempotente con UUIDs `v4` (`38/38` pruebas unitarias aprobadas).
-- [ ] Exponer `nutritrack` en **Project Settings → Data API → Exposed schemas** y configurar Auth/sesión en el cliente cuando se active sync remoto.
+- [x] Esquema `nutritrack` expuesto en **Project Settings → Data API → Exposed schemas**.
+- [ ] Conectar Auth/sesión en el cliente y `flushOutbox` cuando se active la sincronización remota.
 
-### Sprint 4 — Pantallas core de registro rápido («Hoy» + Progreso)
-- Flujo de 1–2 toques: `+250 ml` / `+500 ml` agua, repetir comida frecuente, registrar deposición (escala visual simple + nota opcional), registrar peso.
-- Configuración de metas (preset subir de peso y masa muscular).
-- Vista de tendencia de peso e historial diario.
+### Sprint 4 — Pantallas core de registro rápido («Hoy» + Progreso) *(completado)*
+- [x] Flujo de 1–2 toques: `+250 ml` / `+500 ml` agua, repetir comida frecuente, registrar deposición (escala visual simple + nota opcional), registrar peso.
+- [x] Configuración de metas (preset subir de peso y masa muscular; soporte `gain | maintain | lose`).
+- [x] Vista de tendencia de peso (7 y 30 días) e historial diario.
 
-### Sprint 5 — Despensa + Recetas + Compras
-- CRUD de inventario (cantidades, unidades, vencimiento opcional, alertas de stock bajo).
-- CRUD de recetas (ingredientes, pasos de cocina claros, `prep_minutes`, dificultad, `meal_prep_friendly`, macros estimados).
-- Vista *«¿Qué puedo cocinar hoy?»* + rotación.
-- Plan semanal simple y lista de compras generada (funcional offline en supermercado).
+### Sprint 5 — Despensa + Recetas + Compras *(completado)*
+- [x] CRUD de inventario (cantidades, unidades, vencimiento opcional, alertas de stock bajo, ajustes `-1`/`+1`).
+- [x] CRUD de recetas (ingredientes dinámicos, pasos de cocina claros, `prep_minutes`, dificultad, `meal_prep_friendly`, macros estimados).
+- [x] Vista *«¿Qué puedo cocinar hoy?»* + rotación anti-repetición (`markRecipeCooked`).
+- [x] Plan de comidas y lista de compras generada (funcional offline en supermercado + traslado a despensa).
 
 ### Sprint 6 — Pulido, accesibilidad y deploy
 - Auditoría de accesibilidad (WCAG AA, labels, `:focus-visible`) y seguridad (`security-audit`).
