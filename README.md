@@ -7,9 +7,9 @@ Diseñada para **mínima fricción en móvil** (registro en 1–2 toques) y **pl
 
 ## Estado actual
 
-- **Fase:** Fase 0 — Base documental y arquitectura decidida (pre-Sprint 1).
-- **Repositorio:** Inicializando localmente antes de subir a GitHub.
-- **Siguiente paso:** Ejecutar **Sprint 1** (scaffolding Expo + Expo Router + TypeScript + tokens de `DESIGN.md` + `app/+html.tsx` compatible con Expo Web).
+- **Fase:** Sprint 2 completado — base Expo SDK 58 verificada + dominio puro y esquemas Zod v4 con `28/28` pruebas unitarias.
+- **Repositorio:** conectado a `https://github.com/Xarnar/NutriTrack.git` (`main`).
+- **Siguiente paso:** Ejecutar **Sprint 3** (esquema Postgres `nutritrack` en Supabase `S.A.R.A` con RLS estricta, cliente tipado, Auth y cola *outbox* offline-first).
 
 ## Stack principal
 

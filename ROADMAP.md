@@ -15,34 +15,34 @@
 
 ## Pendientes antes de programar / desplegar
 
-- [ ] Crear repositorio vacío en GitHub y conectar `origin` (no hay `gh` CLI instalado).
+- [x] Crear repositorio vacío en GitHub y conectar `origin`.
 - [ ] Exponer el esquema `nutritrack` en PostgREST desde el panel de Supabase (`pkxqfdkrenveiykskzyi`).
-- [ ] Revisar y aprobar `DESIGN.md` tras ver las primeras pantallas en Sprint 1 (quitar marca `BORRADOR`).
+- [ ] Revisar y aprobar `DESIGN.md` tras inspeccionar visualmente las pantallas de Sprint 1 en móvil/web (quitar marca `BORRADOR`).
 - [ ] Definir si el login de Supabase en NutriTrack usará el mismo correo/usuario de S.A.R.A (recomendado: sí, RLS por `auth.uid()`).
 
 ## Plan por sprints
 
-### Fase 0 — Base documental y repo *(actual)*
+### Fase 0 — Base documental y repo *(completada)*
 - [x] Auditar entorno local, carpeta y proyectos Supabase.
 - [x] Decidir backend gratuito, identidad visual y tipografía.
 - [x] Crear `.gitignore`, `README.md`, `AGENTS.md`, `DESIGN.md`, `ROADMAP.md` y reporte inicial.
-- [ ] Inicializar repositorio Git local + primer commit + conectar GitHub.
+- [x] Inicializar repositorio Git local + primer commit + conectar GitHub.
 
-### Sprint 1 — Base Expo + Tema + Navegación
-- Scaffolding Expo + Expo Router + TypeScript (compatible con Android Expo Go y Web `output: "static"`).
-- `app/+html.tsx` con `{headNodes}` y `{bodyNodes}` de `useServerDocumentContext()`.
-- Configuración de fuentes (`Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono`), tokens claro/oscuro de `DESIGN.md`.
-- Navegación base (Hoy, Recetas, Despensa, Compras, Progreso/Metas) con estados vacíos reales.
-- Validación de entorno con Zod + `.env.example` + scripts `typecheck`, `lint`, `test`.
+### Sprint 1 — Base Expo + Tema + Navegación *(completado)*
+- [x] Scaffolding Expo SDK 58 + Expo Router + TypeScript (compatible con Android Expo Go y Web `output: "static"`).
+- [x] `app/+html.tsx` con `{headNodes}` y `{bodyNodes}` de `useServerDocumentContext()`.
+- [x] Configuración de fuentes (`Fraunces`, `Plus Jakarta Sans`, `JetBrains Mono`), tokens claro/oscuro de `DESIGN.md`.
+- [x] Navegación base (Hoy, Recetas, Despensa, Compras, Progreso/Metas) con estados vacíos reales.
+- [x] Validación de entorno con Zod + `.env.example` + scripts `typecheck`, `lint`, `test` y `build:web`.
 
-### Sprint 2 — Dominio puro + Pruebas unitarias
-- Esquemas Zod (`create` y `patch` explícitos **sin `.default(...)`**).
-- Lógica pura desacoplada de UI:
-  - Cálculo de progreso diario (`kcal`, proteína, agua, tendencia de peso) según meta (subir/mantener/bajar).
-  - Motor *«¿Qué puedo cocinar hoy?»* (cruce inventario + tiempo disponible + stock).
-  - Rotación para variar recetas y evitar repeticiones recientes.
-  - Generador de lista de compras (plan de comidas − inventario).
-- Pruebas unitarias completas del dominio.
+### Sprint 2 — Dominio puro + Pruebas unitarias *(completado)*
+- [x] Esquemas Zod v4 (`create` y `patch` explícitos **sin `.default(...)`**) + `createClientId()` (UUID `v4`).
+- [x] Lógica pura desacoplada de UI:
+  - [x] Cálculo de progreso diario (`kcal`, proteína, agua, tendencia de peso) según meta (subir/mantener/bajar).
+  - [x] Motor *«¿Qué puedo cocinar hoy?»* (cruce inventario + tiempo disponible + stock).
+  - [x] Rotación para variar recetas y evitar repeticiones recientes (`last_cooked_at`).
+  - [x] Generador de lista de compras (plan de comidas − inventario).
+- [x] Pruebas unitarias completas del dominio (`28/28` pruebas aprobadas en 13 suites).
 
 ### Sprint 3 — Esquema Supabase `nutritrack` + Auth + Outbox offline-first
 - Migración `0001` exclusiva del esquema `nutritrack` (RLS en todas las tablas con `(select auth.uid())`, índices en FKs, validación anti-IDOR).
