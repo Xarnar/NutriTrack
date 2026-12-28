@@ -7,9 +7,9 @@ Diseñada para **mínima fricción en móvil** (registro en 1–2 toques) y **pl
 
 ## Estado actual
 
-- **Fase:** Sprint 2 completado — base Expo SDK 58 verificada + dominio puro y esquemas Zod v4 con `28/28` pruebas unitarias.
+- **Fase:** Sprint 3 completado — esquema Postgres `nutritrack` aplicado en Supabase (`S.A.R.A`), cliente tipado, caché local y motor *outbox* idempotente con `38/38` pruebas unitarias.
 - **Repositorio:** conectado a `https://github.com/Xarnar/NutriTrack.git` (`main`).
-- **Siguiente paso:** Ejecutar **Sprint 3** (esquema Postgres `nutritrack` en Supabase `S.A.R.A` con RLS estricta, cliente tipado, Auth y cola *outbox* offline-first).
+- **Siguiente paso:** Ejecutar **Sprint 4** (pantallas core «Hoy» y «Progreso y metas» conectadas al store local offline-first y cola *outbox*).
 
 ## Stack principal
 
