@@ -14,7 +14,7 @@ Todo agente que trabaje en este repositorio debe leer este archivo y `DESIGN.md`
 - **Preparación ligera para S.A.R.A:** mantén siempre limpios en recetas/planes los campos `prep_minutes`, `difficulty` (`quick | medium | elaborate` mapeado a `rápida | media | elaborada`), `meal_prep_friendly`, `status` y **UUIDs `v4` estables generados en cliente**. No construyas integraciones ni webhooks hacia S.A.R.A todavía.
 - **Modular por *feature*:** separa la lógica pura de dominio (cálculos de metas, cruce inventario ↔ recetas, rotación, lista de compras, outbox) de los componentes de UI. La lógica de dominio debe poder probarse con tests unitarios sin renderizar React Native.
 - **Offline-first:** las escrituras del usuario deben funcionar sin red mediante UUIDs `v4` en cliente, caché local y cola *outbox* idempotente.
-- **Expo Router / Web estática:** en Expo SDK 58+ con `output: "static"`, `app/+html.tsx` **debe** incluir `{headNodes}` y `{bodyNodes}` de `useServerDocumentContext()`.
+- **Expo Router / Web estática:** en Expo SDK 58+ con `output: "static"`, `app/+html.tsx` **debe** renderizar `{children}`, `{...htmlAttributes}`, `{...bodyAttributes}`, `{headNodes}` y `{bodyNodes}` de `useServerDocumentContext()`.
 - **Dependencias ligeras:** antes de añadir un paquete nuevo, verifica compatibilidad con el SDK de Expo instalado (y vigila `react-native-worklets` / `react-native-reanimated` en `bundledNativeModules.json` si se usa EAS Build Android).
 
 ## 3. Seguridad obligatoria

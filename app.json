@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "NutriTrack",
+    "slug": "nutritrack",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "nutritrack",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#FAF7F2",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.xarnar.nutritrack",
+      "adaptiveIcon": {
+        "backgroundColor": "#2D6A4F"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-status-bar"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
