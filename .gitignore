@@ -1,0 +1,38 @@
+# Dependencias y build
+node_modules/
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+*.tsbuildinfo
+
+# Variables de entorno y secretos
+.env*
+!.env.example
+
+# Archivos nativos / certificados / keystores
+android/
+ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+*.pem
+
+# Reportes locales entre chats/agentes
+reportes/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs y temporales
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+coverage/
