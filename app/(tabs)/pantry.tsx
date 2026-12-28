@@ -29,6 +29,7 @@ export default function PantryScreen() {
     addPantryItem,
     updatePantryItem,
     deletePantryItem,
+    refreshData,
   } = useNutriTrack();
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -122,6 +123,7 @@ export default function PantryScreen() {
     <ScreenContainer
       title="Despensa"
       subtitle="Inventario local con alertas de vencimiento y stock bajo priorizadas arriba."
+      onRefresh={refreshData}
       rightAction={
         <Pressable
           onPress={openCreateModal}

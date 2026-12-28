@@ -142,6 +142,57 @@ export function formatIsoDateShort(isoDate: string): string {
 }
 
 /**
+ * Formatea una fecha ISO calendario (AAAA-MM-DD) a formato largo legible en español (ej. "Lunes, 28 de diciembre").
+ */
+export function formatTodayDateLabel(isoDate: string): string {
+  const parts = isoDate.slice(0, 10).split("-");
+  if (parts.length !== 3) {
+    return isoDate;
+  }
+  const year = Number(parts[0]);
+  const monthIndex = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  if (!Number.isFinite(year) || !Number.isFinite(monthIndex) || !Number.isFinite(day)) {
+    return isoDate.slice(0, 10);
+  }
+  const date = new Date(year, monthIndex, day);
+  if (Number.isNaN(date.getTime())) {
+    return isoDate.slice(0, 10);
+  }
+
+  const weekdays = [
+    "Domingo",
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+  ];
+  const months = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+  ];
+
+  const weekday = weekdays[date.getDay()];
+  const month = months[date.getMonth()];
+  if (!weekday || !month) {
+    return isoDate.slice(0, 10);
+  }
+  return `${weekday}, ${day} de ${month}`;
+}
+
+/**
  * Formatea cantidades numéricas eliminando ceros decimales innecesarios (ej. 2.5 -> "2.5", 2.0 -> "2").
  */
 export function formatQuantity(value: number): string {

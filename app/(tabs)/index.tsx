@@ -12,10 +12,7 @@ import {
   WeightQuickModal,
 } from "@/components/QuickLogModals";
 import { ScreenContainer } from "@/components/ScreenContainer";
-import {
-  computeDailySummary,
-  GOAL_MODE_LABELS,
-} from "@/domain/goals";
+import { computeDailySummary, GOAL_MODE_LABELS } from "@/domain/goals";
 import { useNutriTrack } from "@/state/NutriTrackProvider";
 import { getFrequentMeals } from "@/state/storeCore";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -23,12 +20,13 @@ import { radii, spacing, TOUCH_TARGET_MIN, typeScale } from "@/theme/tokens";
 import {
   formatOutboxStatus,
   formatTimeShort,
+  formatTodayDateLabel,
   getBowelScaleInfo,
   MEAL_TYPE_LABELS,
 } from "@/utils/formatters";
 
 export default function TodayScreen() {
-  const { colors, isDark, toggleScheme } = useTheme();
+  const { colors } = useTheme();
   const {
     isHydrated,
     storageError,
@@ -41,6 +39,7 @@ export default function TodayScreen() {
     weightLogs,
     pendingOutboxCount,
     todayDateISO,
+    refreshData,
     addWaterLog,
     addMealLog,
     duplicateMealLog,
@@ -92,11 +91,24 @@ export default function TodayScreen() {
     todayWeight.length > 0;
 
   const latestWeightKg = weightLogs[0]?.weight_kg;
+  const todayLabel = useMemo(
+    () => formatTodayDateLabel(todayDateISO),
+    [todayDateISO]
+  );
 
   const handleQuickWater = (amountMl: number) => {
     const result = addWaterLog(amountMl);
     if (result.ok) {
       setFeedback(`+${amountMl} ml de agua registrados.`);
+    } else {
+      setFeedback(result.error);
+    }
+  };
+
+  const handleQuickBowel = () => {
+    const result = addBowelLog(4);
+    if (result.ok) {
+      setFeedback("Deposición registrada (Sí, fui hoy · tipo 4).");
     } else {
       setFeedback(result.error);
     }
@@ -116,7 +128,8 @@ export default function TodayScreen() {
   return (
     <ScreenContainer
       title="Hoy"
-      subtitle="Bitácora rápida de comidas, agua, deposición y peso."
+      subtitle={todayLabel}
+      onRefresh={refreshData}
       rightAction={
         <View style={styles.headerActions}>
           <Pressable
@@ -146,17 +159,6 @@ export default function TodayScreen() {
               }
             />
           </Pressable>
-          <Pressable
-            onPress={toggleScheme}
-            accessibilityRole="button"
-            accessibilityLabel={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
-            style={[
-              styles.iconButton,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Feather name={isDark ? "sun" : "moon"} size={18} color={colors.text} />
-          </Pressable>
           <Link href="/progress" asChild>
             <Pressable
               accessibilityRole="button"
@@ -183,7 +185,7 @@ export default function TodayScreen() {
         </Card>
       ) : null}
 
-      {/* Bloque protagonista: progreso real del día */}
+      {/* Bloque protagonista compacto con aire vertical */}
       <Card tone="default" style={styles.heroCard}>
         <View style={styles.rowBetween}>
           <Badge
@@ -195,61 +197,21 @@ export default function TodayScreen() {
           </Text>
         </View>
 
-        <View style={styles.metricRow}>
-          <View style={styles.metricBlock}>
+        <View style={styles.energyHero}>
+          <View style={styles.rowBetween}>
             <Text style={[typeScale.label, { color: colors.textMuted }]}>
               Energía de hoy
             </Text>
-            <Text style={[typeScale.metric, { color: colors.text }]}>
-              {summary.consumed_kcal} kcal
-            </Text>
-            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-              {summary.remaining_kcal > 0
-                ? `Faltan ${summary.remaining_kcal} de ${goalConfig.daily_kcal_target}`
-                : `Meta de ${goalConfig.daily_kcal_target} kcal alcanzada`}
+            <Text style={[typeScale.caption, { color: colors.primary, fontWeight: "600" }]}>
+              {summary.kcal_percent}%
             </Text>
           </View>
-
-          <View style={styles.metricDivider} />
-
-          <View style={styles.metricBlock}>
-            <Text style={[typeScale.label, { color: colors.textMuted }]}>
-              Proteína
+          <View style={styles.energyValueRow}>
+            <Text style={[typeScale.metric, styles.energyMetric, { color: colors.text }]}>
+              {summary.consumed_kcal}
             </Text>
-            <Text style={[typeScale.metric, { color: colors.text }]}>
-              {summary.consumed_protein_g} g
-            </Text>
-            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-              {summary.remaining_protein_g > 0
-                ? `Faltan ${summary.remaining_protein_g} g`
-                : `Meta de ${goalConfig.daily_protein_g_target} g lista`}
-            </Text>
-          </View>
-
-          <View style={styles.metricDivider} />
-
-          <View style={styles.metricBlock}>
-            <Text style={[typeScale.label, { color: colors.textMuted }]}>
-              Agua
-            </Text>
-            <Text style={[typeScale.metric, { color: colors.water }]}>
-              {summary.consumed_water_ml} ml
-            </Text>
-            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-              {summary.remaining_water_ml > 0
-                ? `Faltan ${summary.remaining_water_ml} ml`
-                : `Meta de ${goalConfig.daily_water_ml_target} ml lista`}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.barsGroup}>
-          <View style={styles.barHeader}>
-            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-              Progreso calórico ({summary.kcal_percent}%)
-            </Text>
-            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-              Proteína {summary.protein_percent}% · Agua {summary.water_percent}%
+            <Text style={[typeScale.body, { color: colors.textMuted }]}>
+              / {goalConfig.daily_kcal_target} kcal
             </Text>
           </View>
           <View
@@ -267,18 +229,51 @@ export default function TodayScreen() {
               ]}
             />
           </View>
+          <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+            {summary.remaining_kcal > 0
+              ? `Faltan ${summary.remaining_kcal} kcal para completar tu meta diaria.`
+              : `Meta de ${goalConfig.daily_kcal_target} kcal alcanzada hoy.`}
+          </Text>
         </View>
 
-        <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-          {summary.notice}
-        </Text>
+        <View style={[styles.secondaryMetrics, { borderTopColor: colors.border }]}>
+          <View style={styles.secondaryMetricItem}>
+            <Text style={[typeScale.label, { color: colors.textMuted }]}>
+              Proteína
+            </Text>
+            <Text style={[typeScale.metric, { color: colors.text }]}>
+              {summary.consumed_protein_g} g
+            </Text>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              {summary.remaining_protein_g > 0
+                ? `Faltan ${summary.remaining_protein_g} g (${summary.protein_percent}%)`
+                : `Meta de ${goalConfig.daily_protein_g_target} g lista`}
+            </Text>
+          </View>
+
+          <View style={[styles.secondaryDivider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.secondaryMetricItem}>
+            <Text style={[typeScale.label, { color: colors.textMuted }]}>
+              Agua
+            </Text>
+            <Text style={[typeScale.metric, { color: colors.water }]}>
+              {summary.consumed_water_ml} ml
+            </Text>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              {summary.remaining_water_ml > 0
+                ? `Faltan ${summary.remaining_water_ml} ml (${summary.water_percent}%)`
+                : `Meta de ${goalConfig.daily_water_ml_target} ml lista`}
+            </Text>
+          </View>
+        </View>
       </Card>
 
-      {/* Fila de acciones rápidas (1-2 toques, >= 44px) */}
+      {/* Acciones rápidas en cuadrícula limpia 2x2 */}
       <View style={styles.sectionBlock}>
         <View style={styles.rowBetween}>
           <Text style={[typeScale.section, { color: colors.text }]}>
-            Registros rápidos
+            Acciones rápidas
           </Text>
           {feedback ? (
             <Text
@@ -290,103 +285,156 @@ export default function TodayScreen() {
           ) : null}
         </View>
 
-        <View style={styles.quickRow}>
-          <Pressable
-            onPress={() => handleQuickWater(250)}
-            accessibilityRole="button"
-            accessibilityLabel="Registrar más 250 mililitros de agua"
-            style={[
-              styles.quickChip,
-              { backgroundColor: colors.waterSoft, borderColor: colors.water },
-            ]}
-          >
-            <Feather name="droplet" size={16} color={colors.water} />
-            <Text style={[typeScale.label, { color: colors.water }]}>+250 ml</Text>
-          </Pressable>
+        <View style={styles.quickGrid}>
+          <View style={styles.quickGridRow}>
+            <Pressable
+              onPress={() => handleQuickWater(250)}
+              accessibilityRole="button"
+              accessibilityLabel="Registrar más 250 mililitros de agua"
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.waterSoft,
+                  borderColor: colors.water,
+                },
+              ]}
+            >
+              <Feather name="droplet" size={18} color={colors.water} />
+              <View style={styles.quickTileText}>
+                <Text style={[typeScale.label, { color: colors.water, fontWeight: "600" }]}>
+                  +250 ml agua
+                </Text>
+                <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                  1 toque
+                </Text>
+              </View>
+            </Pressable>
 
-          <Pressable
-            onPress={() => handleQuickWater(500)}
-            accessibilityRole="button"
-            accessibilityLabel="Registrar más 500 mililitros de agua"
-            style={[
-              styles.quickChip,
-              { backgroundColor: colors.waterSoft, borderColor: colors.water },
-            ]}
-          >
-            <Feather name="droplet" size={16} color={colors.water} />
-            <Text style={[typeScale.label, { color: colors.water }]}>+500 ml</Text>
-          </Pressable>
+            <Pressable
+              onPress={() => setMealModalOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Registrar o repetir comida"
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Feather name="coffee" size={18} color={colors.primary} />
+              <View style={styles.quickTileText}>
+                <Text style={[typeScale.label, { color: colors.text, fontWeight: "600" }]}>
+                  Comida
+                </Text>
+                <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                  Catálogo o frecuente
+                </Text>
+              </View>
+            </Pressable>
+          </View>
 
-          <Pressable
-            onPress={() => setMealModalOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Registrar o repetir comida"
-            style={[
-              styles.quickChip,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Feather name="repeat" size={16} color={colors.text} />
-            <Text style={[typeScale.label, { color: colors.text }]}>
-              Repetir / añadir comida
-            </Text>
-          </Pressable>
+          <View style={styles.quickGridRow}>
+            <Pressable
+              onPress={handleQuickBowel}
+              accessibilityRole="button"
+              accessibilityLabel="Registrar deposición rápida: sí, fui hoy, escala 4"
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Feather name="check-circle" size={18} color={colors.primary} />
+              <View style={styles.quickTileText}>
+                <Text style={[typeScale.label, { color: colors.text, fontWeight: "600" }]}>
+                  Deposición
+                </Text>
+                <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                  Sí, fui hoy
+                </Text>
+              </View>
+            </Pressable>
 
-          <Pressable
-            onPress={() => setBowelModalOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Registrar deposición en escala del 1 al 7"
-            style={[
-              styles.quickChip,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Feather name="activity" size={16} color={colors.text} />
-            <Text style={[typeScale.label, { color: colors.text }]}>Deposición</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => setWeightModalOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="Registrar peso en kilogramos"
-            style={[
-              styles.quickChip,
-              { backgroundColor: colors.surface, borderColor: colors.border },
-            ]}
-          >
-            <Feather name="bar-chart-2" size={16} color={colors.text} />
-            <Text style={[typeScale.label, { color: colors.text }]}>Peso</Text>
-          </Pressable>
+            <Pressable
+              onPress={() => setWeightModalOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Registrar peso en kilogramos"
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Feather name="bar-chart-2" size={18} color={colors.text} />
+              <View style={styles.quickTileText}>
+                <Text style={[typeScale.label, { color: colors.text, fontWeight: "600" }]}>
+                  Peso
+                </Text>
+                <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                  {latestWeightKg !== undefined ? `${latestWeightKg} kg` : "En kg"}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
         </View>
+
+        <Pressable
+          onPress={() => setBowelModalOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Abrir detalle opcional de deposición con escala del 1 al 7 y nota"
+          style={[
+            styles.bowelDetailLink,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Feather name="sliders" size={15} color={colors.textMuted} />
+          <Text style={[typeScale.caption, { color: colors.textMuted, flex: 1 }]}>
+            ¿Prefieres registrar detalle de deposición? Escala 1–7 y nota opcional
+          </Text>
+          <Feather name="chevron-right" size={15} color={colors.textMuted} />
+        </Pressable>
       </View>
 
-      {/* Tarjeta destacada terracota suave */}
-      <Card tone="accent">
-        <View style={styles.rowBetween}>
-          <Badge label="Sin repetir comidas" variant="accent" />
-          <Feather name="clock" size={16} color={colors.accentText} />
-        </View>
-        <Text style={[typeScale.title, { color: colors.text }]}>
-          ¿Qué puedo cocinar hoy?
-        </Text>
-        <Text style={[typeScale.body, { color: colors.textMuted }]}>
-          Explora tus recetas y cruza tu despensa con el tiempo disponible para variar sin repetir.
-        </Text>
-        <Link href="/recipes" asChild>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ir a recetas para ver sugerencias"
-            style={StyleSheet.flatten([
-              styles.accentLinkButton,
-              { backgroundColor: colors.accent },
-            ])}
-          >
-            <Text style={[typeScale.label, { color: colors.accentOnFill, fontWeight: "600" }]}>
-              Explorar recetas
+      {/* Tarjeta terracota compacta: ¿Qué puedo cocinar hoy? */}
+      <Card tone="accent" style={styles.cookCompactCard}>
+        <View style={styles.cookCompactRow}>
+          <View style={styles.cookCompactText}>
+            <Text style={[typeScale.section, { color: colors.text }]}>
+              ¿Qué puedo cocinar hoy?
             </Text>
-            <Feather name="arrow-right" size={16} color={colors.accentOnFill} />
-          </Pressable>
-        </Link>
+            <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+              Cruza tu despensa y tiempo disponible sin repetir recetas.
+            </Text>
+          </View>
+          <Link href="/recipes" asChild>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Ir a recetas para ver sugerencias de hoy"
+              style={StyleSheet.flatten([
+                styles.accentLinkButton,
+                { backgroundColor: colors.accent },
+              ])}
+            >
+              <Text
+                style={[
+                  typeScale.label,
+                  { color: colors.accentOnFill, fontWeight: "600" },
+                ]}
+              >
+                Recetas
+              </Text>
+              <Feather name="arrow-right" size={16} color={colors.accentOnFill} />
+            </Pressable>
+          </Link>
+        </View>
       </Card>
 
       {/* Lista compacta de registros del día */}
@@ -403,9 +451,9 @@ export default function TodayScreen() {
         {!hasAnyTodayLog ? (
           <EmptyState
             icon="clipboard"
-            title="Todavía no hay registros hoy"
-            description="Usa los botones rápidos de arriba para sumar agua en un toque, registrar una comida, tu peso o una deposición."
-            hint="Todo se guarda al instante en tu dispositivo y queda listo en cola local."
+            title="Aún no hay registros hoy"
+            description="Usa la cuadrícula rápida de arriba para sumar agua, una comida del catálogo, una deposición o tu peso."
+            hint="Todo se guarda al instante en tu dispositivo."
           />
         ) : (
           <View style={styles.logsContainer}>
@@ -420,12 +468,18 @@ export default function TodayScreen() {
                     style={[styles.logRow, { borderTopColor: colors.border }]}
                   >
                     <View style={styles.logMain}>
-                      <Text style={[typeScale.body, { color: colors.text, fontWeight: "600" }]}>
+                      <Text
+                        style={[
+                          typeScale.body,
+                          { color: colors.text, fontWeight: "600" },
+                        ]}
+                      >
                         {meal.name}
                       </Text>
                       <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-                        {MEAL_TYPE_LABELS[meal.meal_type]} · {formatTimeShort(meal.logged_at)} ·{" "}
-                        {meal.kcal} kcal · {meal.protein_g} g prot
+                        {MEAL_TYPE_LABELS[meal.meal_type]} ·{" "}
+                        {formatTimeShort(meal.logged_at)} · {meal.kcal} kcal ·{" "}
+                        {meal.protein_g} g prot
                       </Text>
                     </View>
                     <View style={styles.logActions}>
@@ -466,7 +520,9 @@ export default function TodayScreen() {
               </Card>
             ) : null}
 
-            {todayWater.length > 0 || todayBowel.length > 0 || todayWeight.length > 0 ? (
+            {todayWater.length > 0 ||
+            todayBowel.length > 0 ||
+            todayWeight.length > 0 ? (
               <Card tone="default" style={styles.listCard}>
                 <Text style={[typeScale.label, { color: colors.textMuted }]}>
                   Hidratación, peso y deposición
@@ -478,7 +534,12 @@ export default function TodayScreen() {
                     style={[styles.logRow, { borderTopColor: colors.border }]}
                   >
                     <View style={styles.logMain}>
-                      <Text style={[typeScale.body, { color: colors.water, fontWeight: "600" }]}>
+                      <Text
+                        style={[
+                          typeScale.body,
+                          { color: colors.water, fontWeight: "600" },
+                        ]}
+                      >
                         +{entry.amount_ml} ml de agua
                       </Text>
                       <Text style={[typeScale.caption, { color: colors.textMuted }]}>
@@ -511,7 +572,12 @@ export default function TodayScreen() {
                     style={[styles.logRow, { borderTopColor: colors.border }]}
                   >
                     <View style={styles.logMain}>
-                      <Text style={[typeScale.body, { color: colors.text, fontWeight: "600" }]}>
+                      <Text
+                        style={[
+                          typeScale.body,
+                          { color: colors.text, fontWeight: "600" },
+                        ]}
+                      >
                         Peso: {entry.weight_kg} kg
                       </Text>
                       <Text style={[typeScale.caption, { color: colors.textMuted }]}>
@@ -547,11 +613,17 @@ export default function TodayScreen() {
                       style={[styles.logRow, { borderTopColor: colors.border }]}
                     >
                       <View style={styles.logMain}>
-                        <Text style={[typeScale.body, { color: colors.text, fontWeight: "600" }]}>
+                        <Text
+                          style={[
+                            typeScale.body,
+                            { color: colors.text, fontWeight: "600" },
+                          ]}
+                        >
                           Deposición · {scaleInfo.shortLabel}
                         </Text>
                         <Text style={[typeScale.caption, { color: colors.textMuted }]}>
-                          {formatTimeShort(entry.logged_at)} · {scaleInfo.description}
+                          {formatTimeShort(entry.logged_at)} ·{" "}
+                          {scaleInfo.description}
                           {entry.note ? ` · ${entry.note}` : ""}
                         </Text>
                       </View>
@@ -648,7 +720,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   heroCard: {
-    gap: spacing.md,
+    gap: spacing.lg,
+    paddingVertical: spacing.lg,
   },
   rowBetween: {
     flexDirection: "row",
@@ -657,34 +730,21 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     flexWrap: "wrap",
   },
-  metricRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: spacing.md,
-  },
-  metricBlock: {
-    minWidth: 108,
-    flex: 1,
-    gap: 2,
-  },
-  metricDivider: {
-    width: 1,
-    height: 44,
-    backgroundColor: "rgba(128, 128, 128, 0.2)",
-  },
-  barsGroup: {
-    gap: spacing.xs,
-  },
-  barHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+  energyHero: {
     gap: spacing.sm,
+  },
+  energyValueRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: spacing.xs,
     flexWrap: "wrap",
+  },
+  energyMetric: {
+    fontSize: 26,
+    lineHeight: 32,
   },
   progressTrack: {
-    height: 8,
+    height: 10,
     borderRadius: radii.pill,
     overflow: "hidden",
   },
@@ -692,42 +752,87 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: radii.pill,
   },
+  secondaryMetrics: {
+    borderTopWidth: 1,
+    paddingTop: spacing.md,
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: spacing.md,
+  },
+  secondaryMetricItem: {
+    flex: 1,
+    gap: 2,
+  },
+  secondaryDivider: {
+    width: 1,
+  },
   sectionBlock: {
     gap: spacing.sm,
   },
-  quickRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  quickGrid: {
     gap: spacing.sm,
   },
-  quickChip: {
-    minHeight: TOUCH_TARGET_MIN,
+  quickGridRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
+  quickTile: {
+    flex: 1,
+    minHeight: 62,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.xs + 2,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
+    gap: spacing.sm,
+  },
+  quickTileText: {
+    flex: 1,
+    gap: 2,
+  },
+  bowelDetailLink: {
+    minHeight: TOUCH_TARGET_MIN,
+    borderRadius: radii.control,
     borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  cookCompactCard: {
+    paddingVertical: spacing.md,
+  },
+  cookCompactRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    flexWrap: "wrap",
+  },
+  cookCompactText: {
+    flex: 1,
+    minWidth: 180,
+    gap: 2,
   },
   accentLinkButton: {
-    marginTop: spacing.xs,
     minHeight: TOUCH_TARGET_MIN,
-    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
     borderRadius: radii.pill,
   },
   logsContainer: {
     gap: spacing.md,
   },
   listCard: {
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   logRow: {
     borderTopWidth: 1,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.md,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",

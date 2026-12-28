@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import {
   Modal,
@@ -9,6 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import {
+  FOOD_CATALOG_NOTICE,
+  searchFoodCatalog,
+  type FoodCatalogItem,
+} from "@/domain/foodCatalog";
 import { MEAL_TYPES, type MealLog, type MealType } from "@/domain/types";
 import type {
   ActionResult,
@@ -119,11 +124,32 @@ export function MealQuickModal({
   const [carbsText, setCarbsText] = useState("");
   const [fatText, setFatText] = useState("");
   const [isFrequent, setIsFrequent] = useState(true);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [catalogHint, setCatalogHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const catalogMatches = useMemo(
+    () => searchFoodCatalog(catalogQuery, 6),
+    [catalogQuery]
+  );
 
   const resetAndClose = () => {
     setError(null);
+    setCatalogHint(null);
     onClose();
+  };
+
+  const handleSelectCatalogFood = (item: FoodCatalogItem) => {
+    setName(item.name);
+    setMealType(item.defaultMealType);
+    setKcalText(String(item.kcal));
+    setProteinText(String(item.protein_g));
+    setCarbsText(String(item.carbs_g));
+    setFatText(String(item.fat_g));
+    setError(null);
+    setCatalogHint(
+      `Cargado: ${item.name} (${item.servingLabel}). Puedes editar los valores antes de guardar.`
+    );
   };
 
   const handleDuplicate = (mealId: string) => {
@@ -178,6 +204,8 @@ export function MealQuickModal({
     setProteinText("");
     setCarbsText("");
     setFatText("");
+    setCatalogQuery("");
+    setCatalogHint(null);
     setError(null);
     onClose();
   };
@@ -229,6 +257,95 @@ export function MealQuickModal({
           </View>
         </View>
       ) : null}
+
+      <View style={styles.block}>
+        <Text style={[typeScale.section, { color: colors.text }]}>
+          Catálogo rápido local
+        </Text>
+        <TextInput
+          value={catalogQuery}
+          onChangeText={setCatalogQuery}
+          placeholder="Buscar alimento (ej. pollo, arroz, huevo, platano)"
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel="Buscar alimento en catálogo rápido local"
+          style={[
+            styles.input,
+            typeScale.body,
+            {
+              backgroundColor: colors.surfaceMuted,
+              borderColor: colors.border,
+              color: colors.text,
+            },
+          ]}
+        />
+
+        {catalogMatches.length === 0 ? (
+          <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+            No hay coincidencias en el catálogo local. Puedes escribir tu comida manualmente abajo.
+          </Text>
+        ) : (
+          <View style={styles.listGap}>
+            {catalogMatches.map((item) => (
+              <Pressable
+                key={item.id}
+                onPress={() => handleSelectCatalogFood(item)}
+                accessibilityRole="button"
+                accessibilityLabel={`Autocompletar con ${item.name}, ${item.servingLabel}, ${item.kcal} kilocalorías y ${item.protein_g} gramos de proteína`}
+                style={[
+                  styles.repeatRow,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.repeatInfo}>
+                  <Text
+                    style={[
+                      typeScale.body,
+                      { color: colors.text, fontWeight: "600" },
+                    ]}
+                  >
+                    {item.name}
+                  </Text>
+                  <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+                    {item.servingLabel} · {item.kcal} kcal · {item.protein_g} g prot
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.repeatAction,
+                    { backgroundColor: colors.primarySoft },
+                  ]}
+                >
+                  <Feather name="plus" size={14} color={colors.primary} />
+                  <Text
+                    style={[
+                      typeScale.caption,
+                      { color: colors.primary, fontWeight: "600" },
+                    ]}
+                  >
+                    Usar
+                  </Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
+        {catalogHint ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[typeScale.caption, { color: colors.primary }]}
+          >
+            {catalogHint}
+          </Text>
+        ) : null}
+
+        <Text style={[typeScale.caption, { color: colors.textMuted }]}>
+          {FOOD_CATALOG_NOTICE}
+        </Text>
+      </View>
 
       <View style={styles.block}>
         <Text style={[typeScale.section, { color: colors.text }]}>

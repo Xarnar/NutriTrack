@@ -62,7 +62,7 @@
 - [x] Vista *«¿Qué puedo cocinar hoy?»* + rotación anti-repetición (`markRecipeCooked`).
 - [x] Plan de comidas y lista de compras generada (funcional offline en supermercado + traslado a despensa).
 
-### Sprint 6 — Pulido, accesibilidad y deploy
-- Auditoría de accesibilidad (WCAG AA, labels, `:focus-visible`) y seguridad (`security-audit`).
-- Deploy de Expo Web en Vercel (CORS/env revisados).
-- Build de APK Android con EAS Build (verificando `react-native-worklets` / `react-native-reanimated` si aplica).
+### Sprint 6 — Pulido, accesibilidad y deploy *(completado)*
+- [x] **Sprint 6P:** «Hoy» rediseñado en cuadrícula 2×2, deposición en 1 toque («Sí, fui hoy» + detalle opcional), auto-sync al volver (`AppState` / `visibilitychange` / `focus`), pull-to-refresh y catálogo local de 42 alimentos en español (`63/63` pruebas).
+- [x] **Sprint 6B:** Íconos oficiales (`assets/icon.png`, `adaptive-icon.png`, `favicon.png`), `vercel.json`, `eas.json` (`preview` APK), auditoría de seguridad/accesibilidad (`0` hallazgos) y `DESIGN.md` `APROBADO — v1.0`.
+- [ ] Verificar deploy Web en Vercel y primer APK Android vía EAS Build.

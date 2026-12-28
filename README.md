@@ -7,9 +7,9 @@ Diseñada para **mínima fricción en móvil** (registro en 1–2 toques) y **pl
 
 ## Estado actual
 
-- **Fase:** Sprint 6A completado y probado en real (Android Expo Go + Web) — Auth de Supabase y sincronización bidireccional contra el esquema `nutritrack`, modo offline-first garantizado y `expo-crypto` activo en móvil.
+- **Fase:** Sprint 6B completado — íconos oficiales generados y enlazados, configuración lista para deploy Web en Vercel (`vercel.json`), configuración de APK Android en EAS Build (`eas.json`) y auditoría final de seguridad y accesibilidad aprobada.
 - **Repositorio:** conectado a `https://github.com/Xarnar/NutriTrack.git` (`main`).
-- **Siguiente paso:** Pulido UX (**Sprint 6P**: pantalla «Hoy» en cuadrícula 2×2, deposición 1-toque, focus-sync/pull-to-refresh, catálogo rápido local y logo oficial) y **Sprint 6B** (deploy Vercel + APK EAS).
+- **Siguiente paso:** ejecutar deploy en Vercel y generar el primer APK de prueba con `eas build --platform android --profile preview`.
 
 ## Stack principal
 
@@ -49,16 +49,50 @@ Diseñada para **mínima fricción en móvil** (registro en 1–2 toques) y **pl
 - Git `>= 2.40`
 - EAS CLI (instalado globalmente para builds Android)
 
-## Comandos previstos (desde Sprint 1)
+## Comandos principales
 
 ```bash
 npm install
 npm run start          # Expo dev server
 npm run web            # Expo Web
+npm run build:web      # Export estático Web en dist/
 npm run typecheck      # tsc --noEmit
 npm run lint           # ESLint
 npm test               # Pruebas unitarias de dominio
 ```
+
+## Deploy Web en Vercel
+
+El repositorio incluye [`vercel.json`](vercel.json) configurado para exportar la versión Web estática (`npm run build:web` → `dist/`), con rewrite SPA para rutas de Expo Router y cabeceras básicas de seguridad (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`).
+
+### Variables de entorno requeridas en Vercel
+
+Configurar en **Vercel → Project Settings → Environment Variables** (solo claves públicas de cliente; nunca incluir `service_role`):
+
+| Variable | Descripción |
+|---|---|
+| `EXPO_PUBLIC_SUPABASE_URL` | URL pública del proyecto Supabase (`https://<project-ref>.supabase.co`) |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Clave pública `anon` / publishable de Supabase (protegida por RLS en el esquema `nutritrack`) |
+
+### Pasos de deploy
+
+1. Importar el repositorio `Xarnar/NutriTrack` en Vercel (o ejecutar `vercel` desde la raíz).
+2. Confirmar que Vercel detecte `buildCommand: "npm run build:web"` y `outputDirectory: "dist"` desde `vercel.json`.
+3. Añadir `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` para los entornos deseados (`Production`, `Preview`).
+4. Lanzar el despliegue y verificar carga de rutas, sesión de Supabase y cabeceras HTTP.
+5. En Supabase (**Authentication → URL Configuration**), agregar la URL final de Vercel en **Site URL / Redirect URLs** si se usan flujos de redirección.
+
+## Build de APK Android (EAS Build)
+
+El repositorio incluye [`eas.json`](eas.json) con perfiles `development`, `preview` (genera un `.apk` instalable directamente sin Play Store) y `production` (`app-bundle`).
+
+```bash
+eas login
+eas build:configure
+eas build --platform android --profile preview
+```
+
+> Configura `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` como variables de entorno en el proyecto de EAS (o vía `eas env:create`) antes de compilar el APK.
 
 ## Estructura documental
 

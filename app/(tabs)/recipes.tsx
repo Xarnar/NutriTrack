@@ -44,6 +44,7 @@ export default function RecipesScreen() {
     deleteRecipe,
     markRecipeCooked,
     addMealPlanEntry,
+    refreshData,
   } = useNutriTrack();
 
   const [maxPrepMinutes, setMaxPrepMinutes] = useState<number | undefined>(
@@ -145,6 +146,7 @@ export default function RecipesScreen() {
     <ScreenContainer
       title="Recetas"
       subtitle="¿Qué puedo cocinar hoy? Cruce con tu despensa, pasos claros y rotación anti-repetición."
+      onRefresh={refreshData}
       rightAction={
         <Pressable
           onPress={openCreateModal}

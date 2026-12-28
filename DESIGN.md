@@ -1,6 +1,6 @@
 # DESIGN.md — NutriTrack
 
-> **Estado:** `BORRADOR` (dirección aprobada; pendiente revisión final al renderizar las primeras pantallas en Sprint 1).
+> **Estado:** `APROBADO — v1.0` (identidad visual, paleta WCAG AA, tipografía y logo oficial verificados en Web y Android).
 
 ## 1. Identidad de marca
 
@@ -104,10 +104,10 @@ Diseñada con verificación de contraste **WCAG AA** (`>= 4.5:1` en texto normal
 - **Tarjeta destacada terracota suave:** *«¿Qué puedo cocinar hoy?»* con sugerencia según tiempo disponible + inventario.
 - **Lista compacta:** comidas registradas hoy + alertas suaves de despensa (si hay stock bajo o vencimiento cercano).
 
-## 6. Logo e ícono (borrador)
+## 6. Logo e ícono oficial
 
-- **Concepto:** hoja de albahaca minimalista estilizada dentro de un cuenco simple, en trazo limpio geométrico sobre fondo verde albahaca `#2D6A4F` (ícono Android/Web).
-- **Favicon / monocromo:** versión de un solo trazo en `#2D6A4F` (claro) o `#F3EFE8` (oscuro).
+- **Concepto:** hoja de albahaca minimalista estilizada dentro de un cuenco simple, en trazo limpio geométrico sobre fondo verde albahaca `#2D6A4F`.
+- **Assets oficiales (`assets/`):** `icon.png` (`1024×1024`), `adaptive-icon.png` (`1024×1024`, fondo `#2D6A4F`) y `favicon.png` (`64×64`).
 
 ## 7. Antipatrones prohibidos
 

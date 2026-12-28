@@ -363,7 +363,7 @@ function GoalEditorCard({
 }
 
 export default function ProgressScreen() {
-  const { colors } = useTheme();
+  const { colors, isDark, toggleScheme } = useTheme();
   const {
     isHydrated,
     storageError,
@@ -381,6 +381,7 @@ export default function ProgressScreen() {
     deleteWeightLog,
     deleteBowelLog,
     syncNow,
+    refreshData,
   } = useNutriTrack();
 
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -402,6 +403,29 @@ export default function ProgressScreen() {
     <ScreenContainer
       title="Progreso y metas"
       subtitle="Configura tus objetivos diarios y revisa tu tendencia personal."
+      onRefresh={refreshData}
+      rightAction={
+        <Pressable
+          onPress={toggleScheme}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"
+          }
+          style={[
+            styles.themeToggleButton,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Feather
+            name={isDark ? "sun" : "moon"}
+            size={16}
+            color={colors.text}
+          />
+          <Text style={[typeScale.label, { color: colors.text }]}>
+            {isDark ? "Claro" : "Oscuro"}
+          </Text>
+        </Pressable>
+      }
     >
       {storageError ? (
         <Card tone="default" style={{ borderColor: colors.danger }}>
@@ -686,6 +710,15 @@ export default function ProgressScreen() {
 }
 
 const styles = StyleSheet.create({
+  themeToggleButton: {
+    minHeight: TOUCH_TARGET_MIN,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+  },
   cardBlock: {
     gap: spacing.md,
   },

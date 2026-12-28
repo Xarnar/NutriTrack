@@ -1,5 +1,12 @@
-import React from "react";
-import { ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import React, { useCallback, useState } from "react";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "@/theme/ThemeProvider";
 import { spacing, typeScale } from "@/theme/tokens";
@@ -10,6 +17,8 @@ interface ScreenContainerProps {
   rightAction?: React.ReactNode;
   children: React.ReactNode;
   contentStyle?: ViewStyle;
+  onRefresh?: () => Promise<void> | void;
+  refreshing?: boolean;
 }
 
 export function ScreenContainer({
@@ -18,8 +27,25 @@ export function ScreenContainer({
   rightAction,
   children,
   contentStyle,
+  onRefresh,
+  refreshing,
 }: ScreenContainerProps) {
   const { colors } = useTheme();
+  const [internalRefreshing, setInternalRefreshing] = useState(false);
+
+  const handleRefresh = useCallback(async () => {
+    if (!onRefresh || internalRefreshing) {
+      return;
+    }
+    setInternalRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setInternalRefreshing(false);
+    }
+  }, [onRefresh, internalRefreshing]);
+
+  const isRefreshing = refreshing ?? internalRefreshing;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.bg }]} edges={["top", "left", "right"]}>
@@ -27,6 +53,16 @@ export function ScreenContainer({
         style={styles.scroll}
         contentContainerStyle={[styles.content, contentStyle]}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => void handleRefresh()}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          ) : undefined
+        }
       >
         <View style={styles.inner}>
           <View style={styles.header}>

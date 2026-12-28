@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Feather } from "@expo/vector-icons";
 import {
   Modal,
@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { searchFoodCatalog } from "@/domain/foodCatalog";
 import type { PatchRecipeInput } from "@/domain/schemas";
 import {
   RECIPE_DIFFICULTIES,
@@ -94,6 +95,13 @@ function RecipeFormModalContent({
       : [""]
   );
   const [error, setError] = useState<string | null>(null);
+
+  const nameSuggestions = useMemo(() => {
+    if (name.trim().length < 2) {
+      return [];
+    }
+    return searchFoodCatalog(name, 4);
+  }, [name]);
 
   const updateIngredient = (
     index: number,
@@ -316,6 +324,37 @@ function RecipeFormModalContent({
                   },
                 ]}
               />
+              {nameSuggestions.length > 0 ? (
+                <View style={styles.chipRow}>
+                  {nameSuggestions.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => {
+                        setName(item.name);
+                        if (kcalText.trim().length === 0) {
+                          setKcalText(String(item.kcal));
+                        }
+                        if (proteinText.trim().length === 0) {
+                          setProteinText(String(item.protein_g));
+                        }
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Usar sugerencia ${item.name}`}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: colors.surfaceMuted,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[typeScale.caption, { color: colors.text }]}>
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
             </View>
 
             <View style={styles.fieldGroup}>

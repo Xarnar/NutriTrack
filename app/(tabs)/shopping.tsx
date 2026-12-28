@@ -42,6 +42,7 @@ export default function ShoppingScreen() {
     toggleShoppingKey,
     clearCheckedShoppingKeys,
     moveCheckedShoppingToPantry,
+    refreshData,
   } = useNutriTrack();
 
   const [planModalOpen, setPlanModalOpen] = useState(false);
@@ -128,6 +129,7 @@ export default function ShoppingScreen() {
     <ScreenContainer
       title="Compras"
       subtitle="Plan de comidas y lista automática de faltantes lista para usar sin conexión."
+      onRefresh={refreshData}
       rightAction={
         <Pressable
           onPress={() => setPlanModalOpen(true)}

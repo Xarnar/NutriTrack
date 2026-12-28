@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { AppState, Platform } from "react-native";
 import { z } from "zod";
 import {
   flushOutbox,
@@ -101,6 +102,7 @@ const checkedShoppingKeysSchema = z.array(z.string().min(1));
 
 const LAST_SYNCED_AT_STORAGE_KEY = "nutritrack:v1:last_synced_at";
 const AUTO_SYNC_DEBOUNCE_MS = 1500;
+const RESUME_SYNC_COOLDOWN_MS = 5000;
 
 export type AuthStatus = "unconfigured" | "signed_out" | "signed_in";
 export type SyncStatus = "local" | "syncing" | "synced" | "error";
@@ -138,6 +140,81 @@ const ALL_SYNCABLE_KEYS: readonly PersistableKey[] = [
   "outboxQueue",
 ];
 
+async function readLocalStateFromStorage(): Promise<{
+  hydratedState: NutriTrackDataState;
+  lastSyncedAt: string | null;
+  storageError: string | null;
+  shouldPersistInitialGoal: boolean;
+}> {
+  const [
+    goalRes,
+    mealsRes,
+    waterRes,
+    bowelRes,
+    weightRes,
+    pantryRes,
+    recipesRes,
+    mealPlanRes,
+    checkedShoppingRes,
+    outboxRes,
+    lastSyncedRes,
+  ] = await Promise.all([
+    getJson(STORAGE_KEYS.goalConfig, { schema: goalConfigSchema }),
+    getJson(STORAGE_KEYS.mealLogs, { schema: mealLogsSchema }),
+    getJson(STORAGE_KEYS.waterLogs, { schema: waterLogsSchema }),
+    getJson(STORAGE_KEYS.bowelLogs, { schema: bowelLogsSchema }),
+    getJson(STORAGE_KEYS.weightLogs, { schema: weightLogsSchema }),
+    getJson(STORAGE_KEYS.pantryItems, { schema: pantryItemsSchema }),
+    getJson(STORAGE_KEYS.recipes, { schema: recipesSchema }),
+    getJson(STORAGE_KEYS.mealPlanEntries, { schema: mealPlanEntriesSchema }),
+    getJson(STORAGE_KEYS.checkedShoppingKeys, {
+      schema: checkedShoppingKeysSchema,
+    }),
+    getJson(STORAGE_KEYS.outboxQueue, { schema: outboxQueueSchema }),
+    getJson(LAST_SYNCED_AT_STORAGE_KEY, { schema: isoDateTimeSchema }),
+  ]);
+
+  const firstError = [
+    goalRes,
+    mealsRes,
+    waterRes,
+    bowelRes,
+    weightRes,
+    pantryRes,
+    recipesRes,
+    mealPlanRes,
+    checkedShoppingRes,
+    outboxRes,
+  ].find((res) => !res.ok);
+
+  const loadedGoal =
+    goalRes.ok && goalRes.data ? goalRes.data : createInitialGoalConfig();
+
+  const hydratedState: NutriTrackDataState = {
+    goalConfig: loadedGoal,
+    mealLogs: mealsRes.ok && mealsRes.data ? mealsRes.data : [],
+    waterLogs: waterRes.ok && waterRes.data ? waterRes.data : [],
+    bowelLogs: bowelRes.ok && bowelRes.data ? bowelRes.data : [],
+    weightLogs: weightRes.ok && weightRes.data ? weightRes.data : [],
+    pantryItems: pantryRes.ok && pantryRes.data ? pantryRes.data : [],
+    recipes: recipesRes.ok && recipesRes.data ? recipesRes.data : [],
+    mealPlanEntries:
+      mealPlanRes.ok && mealPlanRes.data ? mealPlanRes.data : [],
+    checkedShoppingKeys:
+      checkedShoppingRes.ok && checkedShoppingRes.data
+        ? checkedShoppingRes.data
+        : [],
+    outboxQueue: outboxRes.ok && outboxRes.data ? outboxRes.data : [],
+  };
+
+  return {
+    hydratedState,
+    lastSyncedAt: lastSyncedRes.ok && lastSyncedRes.data ? lastSyncedRes.data : null,
+    storageError: firstError && !firstError.ok ? firstError.error : null,
+    shouldPersistInitialGoal: goalRes.ok && goalRes.data === null,
+  };
+}
+
 function asSyncClient(client: NutriTrackSupabaseClient): SupabaseSyncClient {
   return client as unknown as SupabaseSyncClient;
 }
@@ -169,6 +246,7 @@ export interface NutriTrackContextValue {
   ) => Promise<ActionResult<SignUpResultData>>;
   signOut: () => Promise<ActionResult<void>>;
   syncNow: () => Promise<ActionResult<SyncNowResultData>>;
+  refreshData: () => Promise<void>;
   addWaterLog: (amountMl: number) => ActionResult<WaterLog>;
   addMealLog: (input: AddMealLogInput) => ActionResult<MealLog>;
   duplicateMealLog: (mealId: string) => ActionResult<MealLog>;
@@ -222,6 +300,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
   const [mutationVersion, setMutationVersion] = useState(0);
 
   const isSyncingRef = useRef(false);
+  const lastResumeSyncAttemptRef = useRef(0);
   const pulledForUserRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
 
@@ -300,82 +379,22 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
     let active = true;
 
     async function hydrate() {
-      const [
-        goalRes,
-        mealsRes,
-        waterRes,
-        bowelRes,
-        weightRes,
-        pantryRes,
-        recipesRes,
-        mealPlanRes,
-        checkedShoppingRes,
-        outboxRes,
-        lastSyncedRes,
-      ] = await Promise.all([
-        getJson(STORAGE_KEYS.goalConfig, { schema: goalConfigSchema }),
-        getJson(STORAGE_KEYS.mealLogs, { schema: mealLogsSchema }),
-        getJson(STORAGE_KEYS.waterLogs, { schema: waterLogsSchema }),
-        getJson(STORAGE_KEYS.bowelLogs, { schema: bowelLogsSchema }),
-        getJson(STORAGE_KEYS.weightLogs, { schema: weightLogsSchema }),
-        getJson(STORAGE_KEYS.pantryItems, { schema: pantryItemsSchema }),
-        getJson(STORAGE_KEYS.recipes, { schema: recipesSchema }),
-        getJson(STORAGE_KEYS.mealPlanEntries, { schema: mealPlanEntriesSchema }),
-        getJson(STORAGE_KEYS.checkedShoppingKeys, {
-          schema: checkedShoppingKeysSchema,
-        }),
-        getJson(STORAGE_KEYS.outboxQueue, { schema: outboxQueueSchema }),
-        getJson(LAST_SYNCED_AT_STORAGE_KEY, { schema: isoDateTimeSchema }),
-      ]);
-
+      const loaded = await readLocalStateFromStorage();
       if (!active) {
         return;
       }
 
-      const firstError = [
-        goalRes,
-        mealsRes,
-        waterRes,
-        bowelRes,
-        weightRes,
-        pantryRes,
-        recipesRes,
-        mealPlanRes,
-        checkedShoppingRes,
-        outboxRes,
-      ].find((res) => !res.ok);
-
-      const loadedGoal =
-        goalRes.ok && goalRes.data ? goalRes.data : createInitialGoalConfig();
-
-      const hydratedState: NutriTrackDataState = {
-        goalConfig: loadedGoal,
-        mealLogs: mealsRes.ok && mealsRes.data ? mealsRes.data : [],
-        waterLogs: waterRes.ok && waterRes.data ? waterRes.data : [],
-        bowelLogs: bowelRes.ok && bowelRes.data ? bowelRes.data : [],
-        weightLogs: weightRes.ok && weightRes.data ? weightRes.data : [],
-        pantryItems: pantryRes.ok && pantryRes.data ? pantryRes.data : [],
-        recipes: recipesRes.ok && recipesRes.data ? recipesRes.data : [],
-        mealPlanEntries:
-          mealPlanRes.ok && mealPlanRes.data ? mealPlanRes.data : [],
-        checkedShoppingKeys:
-          checkedShoppingRes.ok && checkedShoppingRes.data
-            ? checkedShoppingRes.data
-            : [],
-        outboxQueue: outboxRes.ok && outboxRes.data ? outboxRes.data : [],
-      };
-
-      stateRef.current = hydratedState;
-      setState(hydratedState);
-      if (lastSyncedRes.ok && lastSyncedRes.data) {
-        setLastSyncedAt(lastSyncedRes.data);
+      stateRef.current = loaded.hydratedState;
+      setState(loaded.hydratedState);
+      if (loaded.lastSyncedAt) {
+        setLastSyncedAt(loaded.lastSyncedAt);
       }
-      setStorageError(firstError && !firstError.ok ? firstError.error : null);
+      setStorageError(loaded.storageError);
       setIsHydrated(true);
 
       // Si no existía una meta guardada previamente, persistir el preset inicial localmente.
-      if (goalRes.ok && goalRes.data === null) {
-        void setJson(STORAGE_KEYS.goalConfig, loadedGoal, {
+      if (loaded.shouldPersistInitialGoal) {
+        void setJson(STORAGE_KEYS.goalConfig, loaded.hydratedState.goalConfig, {
           schema: goalConfigSchema,
         });
       }
@@ -463,6 +482,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
     }
 
     isSyncingRef.current = true;
+    lastResumeSyncAttemptRef.current = Date.now();
     setSyncStatus("syncing");
     setSyncError(null);
 
@@ -574,6 +594,77 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
       clearTimeout(timer);
     };
   }, [mutationVersion, isHydrated, supabase, authStatus, userId, syncNow]);
+
+  // Auto-sync seguro al volver a primer plano (AppState en móvil, visibilitychange/focus en Web)
+  useEffect(() => {
+    if (!isHydrated || !supabase || authStatus !== "signed_in" || !userId) {
+      return;
+    }
+
+    const triggerResumeSync = () => {
+      if (isSyncingRef.current || !userIdRef.current) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastResumeSyncAttemptRef.current < RESUME_SYNC_COOLDOWN_MS) {
+        return;
+      }
+      lastResumeSyncAttemptRef.current = now;
+      void syncNow();
+    };
+
+    if (Platform.OS === "web") {
+      const handleVisibilityChange = () => {
+        if (typeof document !== "undefined" && document.visibilityState === "visible") {
+          triggerResumeSync();
+        }
+      };
+      const handleFocus = () => {
+        triggerResumeSync();
+      };
+
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", handleVisibilityChange);
+      }
+      if (typeof window !== "undefined") {
+        window.addEventListener("focus", handleFocus);
+      }
+
+      return () => {
+        if (typeof document !== "undefined") {
+          document.removeEventListener("visibilitychange", handleVisibilityChange);
+        }
+        if (typeof window !== "undefined") {
+          window.removeEventListener("focus", handleFocus);
+        }
+      };
+    }
+
+    const subscription = AppState.addEventListener("change", (nextAppState) => {
+      if (nextAppState === "active") {
+        triggerResumeSync();
+      }
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [isHydrated, supabase, authStatus, userId, syncNow]);
+
+  const refreshData = useCallback(async (): Promise<void> => {
+    if (authStatus === "signed_in" && supabase && userIdRef.current) {
+      await syncNow();
+      return;
+    }
+    const loaded = await readLocalStateFromStorage();
+    stateRef.current = loaded.hydratedState;
+    setState(loaded.hydratedState);
+    if (loaded.lastSyncedAt) {
+      setLastSyncedAt(loaded.lastSyncedAt);
+    }
+    setStorageError(loaded.storageError);
+    setIsHydrated(true);
+  }, [authStatus, supabase, syncNow]);
 
   const signIn = useCallback(
     async (email: string, password: string): Promise<ActionResult<void>> => {
@@ -910,6 +1001,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
       signUp,
       signOut,
       syncNow,
+      refreshData,
       addWaterLog,
       addMealLog,
       duplicateMealLog,
@@ -948,6 +1040,7 @@ export function NutriTrackProvider({ children }: { children: React.ReactNode }) 
       signUp,
       signOut,
       syncNow,
+      refreshData,
       addWaterLog,
       addMealLog,
       duplicateMealLog,
